@@ -461,32 +461,54 @@ into the wasp-os binary you can still have it automatically added to
 the software list by uploading it to the apps directory of your device.
 The application will still have the RAM constraints of an app in flash.
 
-To automatically have your uploaded application added to the software:
+:ref:`wasptool<Main OS wasptool>` does the whole job in one command: it
+compiles the file with ``mpy-cross``, uploads it to the apps directory and
+turns it on, replacing any copy already loaded:
 
 .. code-block:: sh
 
-    wasptool push myapp.mpy apps/myapp.mpy
+    wasptool app push myapp.py
 
-To delete a file from the device:
+``wasptool app list`` shows everything on the watch, built in or uploaded,
+and whether each is on; ``on`` and ``off`` turn an app on and off, like the
+Software app does, and the choice survives a reboot; ``rm`` turns an
+uploaded app off and deletes the file:
 
 .. code-block:: sh
 
-    wasptool eval "import os; os.remove('apps/myapp.mpy')"
+    wasptool app list
+    wasptool app off myapp
+    wasptool app on myapp
+    wasptool app rm myapp
+
+.. note::
+
+    When an app is both built in and uploaded, a reboot loads the built-in
+    copy again: the saved setting is matched by class name and the frozen
+    module wins. Uploading is therefore for apps that are not built in, or
+    for trying a newer version until the next reboot.
+
+.. _Uploading a watch face:
 
 Uploading a watch face
 ~~~~~~~~~~~~~~~~~~~~~~
 
 The Faces app and ``wasptool face`` only offer the watch faces in the
-firmware. An uploaded one must be registered by hand. Pre-compile it as above,
-then upload it, switch to it and save the choice so that it survives a reboot:
+firmware. To try an uploaded one, ``wasptool app push`` compiles it,
+uploads it, switches to it and saves the choice so that it survives a
+reboot:
 
 .. code-block:: sh
 
-    wasptool push myface.mpy apps/myface.mpy
-    wasptool eval "import wasp; f='apps.myface.MyfaceApp'; wasp.system.register(f, watch_face=True); wasp.system.save_settings(face=f); wasp.system.switch(wasp.system.quick_ring[0])"
+    wasptool app push myface.py --face
 
-Choosing another face in the Faces app replaces it; repeat the second command
-to get it back. Choose another face before deleting the file.
+A file under a ``watch_faces`` directory is taken to be a watch face; the
+``--face`` and ``--app`` flags override that. ``wasptool app list`` shows
+uploaded faces among the rest, and ``wasptool app rm myface`` removes one,
+switching to a built-in face first if it is the one in use.
+
+Choosing another face in the Faces app replaces it; push it again to get it
+back.
 
 Application entry points
 ------------------------
