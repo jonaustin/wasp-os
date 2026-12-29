@@ -28,3 +28,6 @@ wasp/version.py
 
 # The browser simulator, written by tools/browser.py
 /build-browser/
+
+# MicroPython compiled modules, e.g. uploaded apps and watch faces
+*.mpy
