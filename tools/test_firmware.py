@@ -7,6 +7,7 @@ stand-ins on PATH, and the build's report is what they print.
 import os
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -26,6 +27,10 @@ case $1 in
 info)
     [ "$mode" = nodocker ] && exit 1
     exit 0
+    ;;
+inspect)
+    # The image is never there, so the script builds it every time.
+    exit 1
     ;;
 build)
     echo "build $*" >>"$calls"
@@ -147,6 +152,13 @@ class Rig:
             return False
         return 'build' in self.docker_calls.read_text()
 
+    @property
+    def docker_runs(self):
+        if not self.docker_calls.exists():
+            return 0
+        return sum(1 for line in self.docker_calls.read_text().splitlines()
+                   if line.startswith('run '))
+
 
 def test_build_only_shows_summary_and_installs_nothing(tmp_path):
     rig = Rig(tmp_path)
@@ -203,6 +215,21 @@ def test_installs_the_package_from_another_directory(tmp_path):
     assert package.startswith('ota /')
     assert Path(package[4:]) == rig.root / 'build-pinetime' / rig.package
     assert Path(package[4:]).exists()
+    assert 'Installed build-pinetime/' in result.stdout
+
+
+def test_a_failed_install_prints_the_command_to_try_again(tmp_path):
+    rig = Rig(tmp_path, env={'FAKE_WASPTOOL_STATUS': '1'})
+    result = rig.run('--yes')
+    packagepath = rig.root / 'build-pinetime' / rig.package
+    assert result.returncode != 0
+    assert 'The install failed. The watch may be waiting in its bootloader.' \
+        in result.stderr
+    assert f'  wasptool ota {packagepath}' in result.stderr
+    assert 'Installed' not in result.stdout
+    # It does not rebuild: the package is still the one to send again.
+    assert rig.docker_runs == 1
+    assert rig.installed == [f'ota {packagepath}']
 
 
 def test_too_big_says_by_how_much(tmp_path):
@@ -289,8 +316,21 @@ def test_validate_needs_both_an_app_and_a_face(tmp_path):
 
 
 def test_validate_lists_the_real_wasp_toml(tmp_path):
+    # What wasp.toml selects, worked out here rather than written down, so
+    # editing wasp.toml does not break the test.
+    config = tomllib.loads((REPO / 'wasp.toml').read_text())
+
+    def name(entry):
+        return Path(entry['file']).stem
+
+    default = config['watchface'][0]
+    for face in config['watchface']:
+        if face.get('default'):
+            default = face
     result = validate('', tmp_path, src=REPO)
     assert result.returncode == 0, result.stdout + result.stderr
     lines = dict(line.split('=', 1) for line in result.stdout.splitlines())
-    assert lines['APPS'] == 'stopwatch,heart,alarm,timer,calculator,faces'
-    assert lines['FACES'] == SIX_FACES
+    assert lines['APPS'] == ','.join(name(entry) for entry in config['app'])
+    assert lines['FACES'] == ','.join(
+        name(entry) + (' (default)' if entry is default else '')
+        for entry in config['watchface'])

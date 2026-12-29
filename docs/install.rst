@@ -607,9 +607,10 @@ main OS image in a container and installs it on the watch, from the
     tools/firmware.sh --build-only  # build and show the summary
     tools/firmware.sh --yes         # build and install without asking
 
-It needs nothing but Docker and ``wasptool``, and runs from any directory.
-The first run creates the build image, which takes a few minutes; later runs
-reuse it. The bootloader and reloader are not built.
+It needs nothing but Docker and ``wasptool``, and runs from any directory;
+the submodules must be fetched first, as above. The first run creates the
+build image, which takes a few minutes; later runs reuse it. The bootloader
+and reloader are not built.
 
 It builds a copy of the checkout, so your own files are never touched, and
 leaves the package in ``build-pinetime/`` with the full compiler output in
