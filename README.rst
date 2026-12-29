@@ -43,7 +43,9 @@ The latest builds for each watch are on `wasp-os.org/builds
 <https://wasp-os.org/builds/>`_. The first time, install the wasp-os
 bootloader with one of the reloader files there, then the firmware; the
 `Installation Guide <https://docs.wasp-os.org/install.html>`_ explains
-how for each watch.
+how for each watch. If a watch ever seems dead afterwards,
+`My watch won't start <https://docs.wasp-os.org/install.html#my-watch-won-t-start>`_
+says what to try.
 
 At the end of the install process your watch will show the time
 together with a date and a battery meter. When the watch goes into power
