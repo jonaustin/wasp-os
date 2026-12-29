@@ -188,6 +188,10 @@ Watch faces:
    :alt: Papier serif watch face by Norulab
    :width: 179
 
+.. image:: res/screenshots/TerminalApp.png
+   :alt: Terminal-style watch face with shell prompts and status rows
+   :width: 179
+
 Games:
 
 .. image:: res/screenshots/Play2048App.png
