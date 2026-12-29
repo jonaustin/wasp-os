@@ -597,8 +597,8 @@ Build and install with Docker
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Building needs the Arm toolchain and picolibc above on the machine doing the
-building. With Docker instead, :file:`tools/firmware.sh` builds the same
-PineTime main OS image in a container and installs it on the watch, from the
+building. With Docker instead, ``tools/firmware.sh`` builds the same PineTime
+main OS image in a container and installs it on the watch, from the
 ``wasp.toml`` in your checkout as it stands, uncommitted edits included:
 
 .. code-block:: sh
@@ -607,17 +607,18 @@ PineTime main OS image in a container and installs it on the watch, from the
     tools/firmware.sh --build-only  # build and show the summary
     tools/firmware.sh --yes         # build and install without asking
 
-It needs nothing but Docker and :file:`wasptool`, and runs from any
-directory. The first run creates the build image, which takes a few minutes;
-later runs reuse it. The bootloader and reloader are not built.
+It needs nothing but Docker and ``wasptool``, and runs from any directory.
+The first run creates the build image, which takes a few minutes; later runs
+reuse it. The bootloader and reloader are not built.
 
 It builds a copy of the checkout, so your own files are never touched, and
 leaves the package in ``build-pinetime/`` with the full compiler output in
 ``build-pinetime/build.log``. Before installing it shows the apps and faces
 ``wasp.toml`` selects and how much flash is free; if the firmware does not
-fit, it says by how much and nothing is installed. A failed install leaves
-the watch in :ref:`OTA update mode<OTA update mode>`, and prints the
-``wasptool ota`` command to try again (see :ref:`wasptool<Main OS wasptool>`).
+fit, it says by how much and nothing is installed. A failed install leaves the
+watch in :ref:`OTA update mode<OTA update mode>` and prints the
+``wasptool ota`` command to try again; :ref:`Troubleshooting` covers the rest
+(see also :ref:`wasptool<Main OS wasptool>`).
 
 To run the simulator and its test suite (no Arm toolchain needed):
 
