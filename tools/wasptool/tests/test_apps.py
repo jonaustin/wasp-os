@@ -8,11 +8,14 @@ snippets are real code, compiled and run one exec at a time.
 
 import asyncio
 import contextlib
+import gc
 import io
+import json
 import os
 import sys
 import traceback
 import types
+import weakref
 
 import pytest
 
@@ -89,7 +92,8 @@ class FakeSystem:
         parts = path.split('.')
         if len(parts) == 3 and parts[0] == 'apps':
             stem, name = parts[1], parts[2]
-            for variant in (f'apps/{stem}.mpy', f'apps/{stem}.py'):
+            # A .py is looked for first, as the watch's import does
+            for variant in (f'apps/{stem}.py', f'apps/{stem}.mpy'):
                 try:
                     with open(variant) as f:
                         source = f.read()
@@ -129,7 +133,13 @@ class FakeSystem:
         return self._settings.get(name, default)
 
     def save_settings(self, **changes):
-        self._settings.update(changes)
+        settings = dict(self._settings)
+        settings.update(changes)
+        if settings == self._settings:
+            return
+        with open('settings.json', 'w') as f:
+            json.dump(settings, f)
+        self._settings = settings
 
     def switch(self, app):
         self.app = app
@@ -216,9 +226,7 @@ def test_class_names():
     assert apps.class_name('snake') == 'SnakeApp'
     assert apps.class_name('game_of_life') == 'GameOfLifeApp'
     assert apps.class_name('week_clock') == 'WeekClockApp'
-    assert apps.stem_of_class('GameOfLifeApp') == 'game_of_life'
-    assert apps.stem_of_class('WeekClockApp') == 'week_clock'
-    assert apps.stem_of_class('SnakeApp') == 'snake'
+    assert apps.class_name('clock_24') == 'Clock24App'
 
 
 def test_type_of():
@@ -316,16 +324,23 @@ def test_list_layout_and_widths():
     assert all(len(line) <= 80 for line in out.splitlines())
 
 
-def test_list_shows_built_in_uploaded_both_and_states(watch):
+def test_list_shows_built_in_uploaded_both_and_states(watch, capsys):
     (watch.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
     (watch.tmp / 'apps' / 'calculator.mpy').write_bytes(b'x')
+    (watch.tmp / 'apps' / 'terminal.mpy').write_bytes(b'x')
     watch.system.register('apps.user.alarm.AlarmApp')
     watch.system.quick_ring[0] = CLASSES['apps.terminal.TerminalApp']()
     watch.system.app = watch.system.quick_ring[0]
     watch.system._settings['face'] = 'apps.terminal.TerminalApp'
     watch.system._settings['wasptool_faces'] = ['terminal']
+    # The plain "app" is the list command
     assert watch.run('app') == 0
-    assert watch.run('app', 'list') == 0
+    out = capsys.readouterr().out
+    assert 'alarm           app    built in    on\n' in out
+    assert 'calculator      app    both        off\n' in out
+    assert 'snake           app    uploaded    off\n' in out
+    assert 'terminal        face   uploaded    on\n' in out
+    assert 'week_clock      face   built in    off\n' in out
 
 
 def test_list_output(watch, capsys):
@@ -351,6 +366,21 @@ def test_list_output(watch, capsys):
         'RAM free: 18.4 KB\n')
 
 
+def test_push_removes_a_stale_py(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    # An old .py left on the watch would be imported before the upload
+    (tmp_path / 'apps' / 'snake.py').write_text(
+        "class SnakeApp:\n    NAME = 'OldPy'\n")
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'SnakeV1'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    snakes = [a for a in watch.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    assert snakes[0].NAME == 'SnakeV1'
+    assert not (tmp_path / 'apps' / 'snake.py').exists()
+    assert (tmp_path / 'apps' / 'snake.mpy').exists()
+
+
 def test_push_app(watch, tmp_path, capsys):
     src = tmp_path / 'snake.py'
     source = b"class SnakeApp:\n    NAME = 'Snake'\n"
@@ -374,6 +404,24 @@ def test_push_face(watch, tmp_path):
     assert type(face).__name__ == 'TerminalApp' and face.NAME == 'Terminal'
     assert watch.system.get_setting('face') == 'apps.terminal.TerminalApp'
     assert watch.system.get_setting('wasptool_faces') == ['terminal']
+
+
+def test_second_face_record_is_saved(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    first = tmp_path / 'watch_faces' / 'terminal.py'
+    first.parent.mkdir()
+    first.write_bytes(b"class TerminalApp:\n    NAME = 'Terminal'\n")
+    assert watch.run('app', 'push', str(first), '--mpy-cross', mpy) == 0
+    # The second face fails to load: the file and its type are kept
+    second = tmp_path / 'watch_faces' / 'papier.py'
+    second.write_bytes(b"class PapierApp:\n    def __init__(self):\n"
+                       b"        raise MemoryError()\n")
+    assert watch.run('app', 'push', str(second), '--mpy-cross', mpy) == 1
+    assert (tmp_path / 'apps' / 'papier.mpy').exists()
+    saved = json.loads((tmp_path / 'settings.json').read_text())
+    assert saved['wasptool_faces'] == ['terminal', 'papier']
+    assert saved.get('face') == 'apps.terminal.TerminalApp'
+    assert type(watch.system.quick_ring[0]).__name__ == 'TerminalApp'
 
 
 def test_push_app_forgets_a_face_record(watch, tmp_path):
@@ -443,6 +491,45 @@ def test_off_and_on(watch, tmp_path, capsys):
                 if type(a).__name__ == 'SnakeApp']) == 1
 
 
+def test_off_frees_the_loaded_app(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'Snake'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    snake = [a for a in watch.system.launcher_ring
+             if type(a).__name__ == 'SnakeApp'][0]
+    ref = weakref.ref(snake)
+    del snake
+    assert watch.run('app', 'off', 'snake') == 0
+    gc.collect()
+    assert ref() is None
+
+
+def test_replace_frees_the_old_copy_first(watch, tmp_path, monkeypatch):
+    mpy = fake_mpy_cross(tmp_path)
+    probe = types.ModuleType('waz_probe')
+    monkeypatch.setitem(sys.modules, 'waz_probe', probe)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'SnakeV1'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    snake = [a for a in watch.system.launcher_ring
+             if type(a).__name__ == 'SnakeApp'][0]
+    probe.ref = weakref.ref(snake)
+    probe.old_alive = None
+    del snake
+    src.write_bytes(
+        b"class SnakeApp:\n"
+        b"    NAME = 'SnakeV2'\n"
+        b"    def __init__(self):\n"
+        b"        import waz_probe\n"
+        b"        waz_probe.old_alive = waz_probe.ref() is not None\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    snakes = [a for a in watch.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    assert len(snakes) == 1 and snakes[0].NAME == 'SnakeV2'
+    assert probe.old_alive is False
+
+
 def test_off_keeps_an_autoloaded_builtin_off(watch):
     # The alarm app is auto-loaded at boot: the first save must write the
     # setting without it, or the restart brings it back
@@ -510,6 +597,74 @@ def test_failed_load_leaves_it_off_and_unsaved(watch, tmp_path, capsys):
     assert watch.system.get_setting('apps') is None
     assert not [a for a in watch.system.launcher_ring
                 if type(a).__name__ == 'BrokenApp']
+
+
+def test_failed_replacement_unsaves_the_app(watch, tmp_path, capsys):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'SnakeV1'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    src.write_bytes(b"class SnakeApp:\n"
+                    b"    def __init__(self):\n"
+                    b"        raise MemoryError()\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 1
+    err = capsys.readouterr().err
+    assert 'snake' in err and 'MemoryError' in err
+    assert 'keeps what it had' not in err
+    entries = watch.system.get_setting('apps')
+    assert 'apps.snake.SnakeApp' not in entries
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'SnakeApp']
+    assert (tmp_path / 'apps' / 'snake.mpy').exists()
+
+
+def test_failed_replacement_keeps_the_other_apps(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    watch.system.register('apps.user.alarm.AlarmApp')
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'SnakeV1'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    src.write_bytes(b"class SnakeApp:\n"
+                    b"    def __init__(self):\n"
+                    b"        raise MemoryError()\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 1
+    entries = watch.system.get_setting('apps')
+    assert entries == ['apps.user.alarm.AlarmApp']
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'SnakeApp']
+    assert [a for a in watch.system.launcher_ring
+            if type(a).__name__ == 'AlarmApp']
+
+
+def test_failed_load_of_a_loaded_builtin_unsaves_it(watch, tmp_path):
+    # No apps setting yet, alarm loaded at boot: a failed push must save
+    # the setting without it, or the restart brings it back
+    mpy = fake_mpy_cross(tmp_path)
+    watch.system.register('apps.user.alarm.AlarmApp')
+    src = tmp_path / 'alarm.py'
+    src.write_bytes(b"class AlarmApp:\n"
+                    b"    def __init__(self):\n"
+                    b"        raise MemoryError()\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 1
+    assert watch.system.get_setting('apps') == []
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'AlarmApp']
+
+
+def test_face_state_with_digits_in_the_name():
+    # clock_24 gives Clock24App: the state is matched by class name
+    cat = apps.Catalog(
+        [('apps.user.alarm', 'Alarm')],
+        [('apps.user.clock', 'Clock')],
+        ['clock_24'],
+        ['AlarmApp'],
+        'Clock24App',
+        'apps.clock_24.Clock24App',
+        None,
+        ['clock_24'])
+    rows = {r[0]: r for r in cat.rows()}
+    assert rows['clock_24'] == ('clock_24', 'face', 'uploaded', 'on')
+    assert cat.is_face('clock_24')
 
 
 def test_uploaded_reads_one_entry_per_exec(monkeypatch):

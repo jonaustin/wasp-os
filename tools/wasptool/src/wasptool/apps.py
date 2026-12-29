@@ -28,12 +28,6 @@ def class_name(stem):
     return ''.join(w[:1].upper() + w[1:] for w in stem.split('_')) + 'App'
 
 
-def stem_of_class(cls):
-    """The file stem a class name came from (GameOfLifeApp -> game_of_life)."""
-    body = cls[:-3] if cls.endswith('App') else cls
-    return re.sub(r'(?<!^)(?=[A-Z])', '_', body).lower()
-
-
 def _check_name(name):
     if not re.fullmatch(r'[A-Za-z0-9_]+', name):
         raise AppsError(f'{name!r} is not a name: use letters, digits and _')
@@ -139,9 +133,14 @@ def type_of(path, face, app):
 
 # The snippets, kept small: the watch compiles what it is sent in RAM.
 
-BUILTINS = (
+SOFTWARE_LIST = (
     'import appregistry\n'
-    'print(repr([appregistry.software_list, appregistry.faces_list]))\n'
+    'print(repr(appregistry.software_list))\n'
+)
+
+FACES_LIST = (
+    'import appregistry\n'
+    'print(repr(appregistry.faces_list))\n'
 )
 
 STATE = (
@@ -210,7 +209,7 @@ class Catalog:
                               for m, l in software}
         self.uploaded = set(uploaded)
         self.ring = set(ring)
-        self.face = stem_of_class(face_class)
+        self.face_class = face_class
         self.face_path = face_path
         self.apps_setting = apps_setting
         self.wasptool_faces = set(wasptool_faces or [])
@@ -233,7 +232,7 @@ class Catalog:
         return (name in self.faces
                 or (name in self.uploaded
                     and (name in self.wasptool_faces
-                         or name == self.face
+                         or class_name(name) == self.face_class
                          or name == self.face_setting_stem)))
 
     def path(self, name):
@@ -256,11 +255,13 @@ class Catalog:
         else:
             entries = []
             for cls in sorted(self.ring):
-                stem = stem_of_class(cls)
                 if cls in self.built_classes:
                     entries.append(f'{self.built_classes[cls]}.{cls}')
-                elif stem in self.uploaded:
-                    entries.append(f'apps.{stem}.{cls}')
+                    continue
+                name = next((n for n in self.uploaded
+                             if class_name(n) == cls), None)
+                if name is not None:
+                    entries.append(f'apps.{name}.{cls}')
         if drop:
             entries = [e for e in entries if not e.endswith('.' + drop)]
         return entries
@@ -276,7 +277,9 @@ class Catalog:
             source = ('both' if builtin and uploaded
                       else 'uploaded' if uploaded else 'built in')
             if face:
-                kind, state = 'face', 'on' if name == self.face else 'off'
+                kind = 'face'
+                state = ('on' if class_name(name) == self.face_class
+                         else 'off')
             else:
                 kind = 'app'
                 state = 'on' if class_name(name) in self.ring else 'off'
@@ -309,7 +312,8 @@ def resolve(cat, name):
 
 async def catalog(repl):
     """Everything the watch says about its apps and faces."""
-    software, faces = ast.literal_eval(await repl.exec(BUILTINS))
+    software = ast.literal_eval(await repl.exec(SOFTWARE_LIST))
+    faces = ast.literal_eval(await repl.exec(FACES_LIST))
     uploaded = await _uploaded(repl)
     ring, face_class, face_path, apps_setting, wasptool_faces = \
         ast.literal_eval(await repl.exec(STATE))
@@ -333,23 +337,31 @@ def _verdict(out):
     return bool(lines) and lines[-1].strip() == 'True', '\n'.join(lines[:-1])
 
 
-def _load_failed(name, report):
+def _load_failed(name, report, is_face):
     why = report.strip()
     why = why.splitlines()[-1] if why else ''
-    return (f'{name} did not load: the watch keeps what it had, nothing '
-            f'was saved, and apps/{name}.mpy is kept. It may need more '
-            f'memory than is free, or it was built for a different '
-            f'MicroPython version'
+    if is_face:
+        kept = f'the watch keeps the face it had, and apps/{name}.mpy is kept'
+    else:
+        kept = f'it is left off and not saved, and apps/{name}.mpy is kept'
+    return (f'{name} did not load: {kept}. It may need more memory than is '
+            'free, or it was built for a different MicroPython version'
             + (f'. The watch said: {why}' if why else ''))
 
 
 def _drop_snippet(cls):
+    """Drop a loaded class from the launcher ring and let go of it.
+
+    The raw REPL keeps its namespace between commands: a loop variable
+    still holding the dropped instance would keep it, and its code, in
+    RAM when the old copy has to go.
+    """
     return (
         'import wasp\n'
         '_r = wasp.system.launcher_ring\n'
-        f'_a = [a for a in _r if type(a).__name__ == "{cls}"]\n'
-        'for a in _a:\n'
-        '    _r.remove(a)\n'
+        f'_a = [x for x in _r if type(x).__name__ == "{cls}"]\n'
+        'while _a:\n'
+        '    _r.remove(_a.pop())\n'
         'del _a, _r\n'
     )
 
@@ -363,7 +375,8 @@ async def enable_app(repl, cat, name):
     cls = class_name(name)
     path = f'{cat.path(name)}.{cls}'
     entries = cat.entries(drop=cls)
-    entries.append(path)
+    was_on = cls in cat.ring or any(
+        e.endswith('.' + cls) for e in cat.apps_setting or ())
     out = await repl.exec(
         _drop_snippet(cls)
         + '_n = len(wasp.system.launcher_ring)\n'
@@ -371,9 +384,13 @@ async def enable_app(repl, cat, name):
         + 'print(len(wasp.system.launcher_ring) > _n)\n')
     ok, report = _verdict(out)
     if not ok:
-        raise AppsError(_load_failed(name, report))
+        if was_on:
+            # The old copy was running or saved: keep it off for good
+            await repl.exec(f'import wasp\n'
+                            f'wasp.system.save_settings(apps={entries!r})\n')
+        raise AppsError(_load_failed(name, report, False))
     await repl.exec(f'import wasp\n'
-                    f'wasp.system.save_settings(apps={entries!r})\n')
+                    f'wasp.system.save_settings(apps={entries + [path]!r})\n')
 
 
 async def enable_face(repl, cat, name):
@@ -391,7 +408,7 @@ async def enable_face(repl, cat, name):
         'print(wasp.system.quick_ring[0] is not _o)\n')
     ok, report = _verdict(out)
     if not ok:
-        raise AppsError(_load_failed(name, report))
+        raise AppsError(_load_failed(name, report, True))
     await repl.exec(
         'import wasp\n'
         f'wasp.system.save_settings(face="{path}")\n'
@@ -405,8 +422,7 @@ async def _record_face(repl, name):
         'import wasp\n'
         "_f = wasp.system.get_setting('wasptool_faces') or []\n"
         f"if '{name}' not in _f:\n"
-        f"    _f.append('{name}')\n"
-        "    wasp.system.save_settings(wasptool_faces=_f)\n"
+        f"    wasp.system.save_settings(wasptool_faces=_f + ['{name}'])\n"
         'del _f\n')
 
 
@@ -440,7 +456,7 @@ async def remove(repl, cat, name, is_face):
             raise AppsError(f'{name} is built in: it cannot be removed')
         raise AppsError(f'{name} is built in: use "wasptool app off {name}" '
                         'to turn it off')
-    if is_face and name == cat.face:
+    if is_face and class_name(name) == cat.face_class:
         # Never leave the watch without a face: go to a built-in one and
         # save it, before the file goes
         module, label = cat.faces_list[0]
@@ -491,6 +507,13 @@ async def push(repl, data, name, is_face, progress=None):
     else:
         await _forget_face(repl, name)
     await watch.push(repl, data, f'apps/{name}.mpy', progress)
+    # A .py beside the upload would be imported in place of it
+    await repl.exec(
+        'import os\n'
+        'try:\n'
+        f'    os.remove("apps/{name}.py")\n'
+        'except OSError:\n'
+        '    pass\n')
     cat = await catalog(repl)
     if is_face:
         await enable_face(repl, cat, name)

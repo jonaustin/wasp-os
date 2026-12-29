@@ -31,10 +31,12 @@ pytestmark = pytest.mark.skipif(
 # from the pytest process.
 SCRIPT = r'''
 import asyncio
+import atexit
 import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import traceback
@@ -55,12 +57,19 @@ import gc
 # CPython's gc has no mem_free; the watch does. A fixed, plausible value.
 gc.mem_free = lambda: 18842
 
+# A hook a replacement app can reach from its __init__ (see SNAKE_PROBE).
+probe = types.ModuleType('waz_probe')
+probe.ref = None
+probe.old_alive = None
+sys.modules['waz_probe'] = probe
+
 from wasptool import apps
 from wasptool.repl import ReplError
 
 # The simulated /flash: a fresh directory with an apps/ on the path. CPython
 # has no .mpy loader, so a meta_path finder loads apps/<name>.mpy as source.
 FLASH = tempfile.mkdtemp(prefix='waz-flash-')
+atexit.register(shutil.rmtree, FLASH, True)
 APPS = os.path.join(FLASH, 'apps')
 os.makedirs(APPS)
 os.chdir(FLASH)
@@ -152,6 +161,20 @@ BROKEN = ("class BrokenApp:\n"
           "    def __init__(self):\n"
           "        raise MemoryError('out of memory')\n")
 CALC_UP = "class CalculatorApp:\n    NAME = 'CalcUpload'\n"
+SNAKE_BROKEN = ("class SnakeApp:\n"
+                "    def __init__(self):\n"
+                "        raise MemoryError('out of memory')\n")
+SNAKE_PROBE = ("class SnakeApp:\n"
+               "    NAME = 'SnakeProbe'\n"
+               "    def __init__(self):\n"
+               "        import waz_probe\n"
+               "        waz_probe.old_alive = waz_probe.ref() is not None\n")
+ALARM_BROKEN = ("class AlarmApp:\n"
+                "    def __init__(self):\n"
+                "        raise MemoryError('out of memory')\n")
+PAPIER_BROKEN = ("class PapierApp:\n"
+                 "    def __init__(self):\n"
+                 "        raise MemoryError('out of memory')\n")
 
 results = {}
 
@@ -340,6 +363,143 @@ def failed_load():
     }
 
 
+@record('off_frees_the_app')
+def off_frees_the_app():
+    import weakref
+    reset()
+    run(apps.push(repl, SNAKE_V1.encode(), 'snake', False))
+    snake = [a for a in wasp.system.launcher_ring
+             if type(a).__name__ == 'SnakeApp'][0]
+    ref = weakref.ref(snake)
+    del snake
+    run(apps.disable_app(repl, run(apps.catalog(repl)), 'snake'))
+    gc.collect()
+    return {'dead_after_off': ref() is None,
+            'in_ring': 'SnakeApp' in ring_classes()}
+
+
+@record('replace_frees_old_before_load')
+def replace_frees_old_before_load():
+    import weakref
+    reset()
+    run(apps.push(repl, SNAKE_V1.encode(), 'snake', False))
+    snake = [a for a in wasp.system.launcher_ring
+             if type(a).__name__ == 'SnakeApp'][0]
+    probe.ref = weakref.ref(snake)
+    probe.old_alive = None
+    del snake
+    run(apps.push(repl, SNAKE_PROBE.encode(), 'snake', False))
+    snakes = [a for a in wasp.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    return {
+        'instances': len(snakes),
+        'name': snakes[0].NAME if snakes else None,
+        'old_alive': probe.old_alive,
+    }
+
+
+@record('failed_second_face_keeps_its_type')
+def failed_second_face_keeps_its_type():
+    reset()
+    run(apps.push(repl, TERMINAL.encode(), 'terminal', True))
+    try:
+        run(apps.push(repl, PAPIER_BROKEN.encode(), 'papier', True))
+        raised = None
+    except apps.AppsError as e:
+        raised = str(e)
+    kept = os.path.exists(os.path.join(APPS, 'papier.mpy'))
+    face_now = face_class()
+    in_memory = list(settings().get('wasptool_faces') or [])
+    restarted = wasp.Manager()
+    wasp.system = restarted
+    restarted.register_defaults()
+    restarted._load_settings()
+    after_restart = list(restarted.get_setting('wasptool_faces') or [])
+    rows, ram = run(apps.app_list(repl))
+    by_name = {r[0]: list(r) for r in rows}
+    return {
+        'raised': raised is not None,
+        'file_kept': kept,
+        'face_now': face_now,
+        'in_memory': in_memory,
+        'after_restart': after_restart,
+        'papier': by_name.get('papier'),
+        'restart_face': face_class(restarted),
+    }
+
+
+@record('failed_replacement_unsaves')
+def failed_replacement_unsaves():
+    reset()
+    run(apps.push(repl, SNAKE_V1.encode(), 'snake', False))
+    before = list(settings().get('apps') or [])
+    try:
+        run(apps.push(repl, SNAKE_BROKEN.encode(), 'snake', False))
+        raised = None
+    except apps.AppsError as e:
+        raised = str(e)
+    after = list(settings().get('apps') or [])
+    kept = os.path.exists(os.path.join(APPS, 'snake.mpy'))
+    in_ring = 'SnakeApp' in ring_classes()
+    message = raised or ''
+    restarted = wasp.Manager()
+    wasp.system = restarted
+    restarted.register_defaults()
+    restarted._load_settings()
+    return {
+        'raised': raised is not None,
+        'message': message,
+        'before': before,
+        'after': after,
+        'file_kept': kept,
+        'in_ring': in_ring,
+        'restart_ring': ring_classes(restarted),
+        'restart_apps': list(restarted.get_setting('apps') or []),
+    }
+
+
+@record('failed_builtin_replacement_unsaves')
+def failed_builtin_replacement_unsaves():
+    reset()
+    had_setting = settings().get('apps')
+    loaded = 'AlarmApp' in ring_classes()
+    try:
+        run(apps.push(repl, ALARM_BROKEN.encode(), 'alarm', False))
+        raised = None
+    except apps.AppsError as e:
+        raised = str(e)
+    after = list(settings().get('apps') or [])
+    in_ring = 'AlarmApp' in ring_classes()
+    restarted = wasp.Manager()
+    wasp.system = restarted
+    restarted.register_defaults()
+    restarted._load_settings()
+    return {
+        'had_setting': had_setting,
+        'loaded': loaded,
+        'raised': raised is not None,
+        'after': after,
+        'in_ring': in_ring,
+        'restart_ring': ring_classes(restarted),
+        'restart_apps': list(restarted.get_setting('apps') or []),
+    }
+
+
+@record('stale_py_removed')
+def stale_py_removed():
+    reset()
+    with open(os.path.join(APPS, 'snake.py'), 'w') as f:
+        f.write("class SnakeApp:\n    NAME = 'StalePy'\n")
+    run(apps.push(repl, SNAKE_V1.encode(), 'snake', False))
+    snakes = [a for a in wasp.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    return {
+        'py': os.path.exists(os.path.join(APPS, 'snake.py')),
+        'mpy': os.path.exists(os.path.join(APPS, 'snake.mpy')),
+        'name': snakes[0].NAME if snakes else None,
+    }
+
+
 @record('restart_restores')
 def restart_restores():
     reset()
@@ -508,3 +668,58 @@ def test_restart_restores(sim):
     assert r['face'] == 'TerminalApp'
     assert 'snake' in r['rendered']
     assert 'terminal' in r['rendered']
+
+
+def test_off_frees_the_app(sim):
+    r = scenario(sim, 'off_frees_the_app')
+    assert r['dead_after_off']
+    assert not r['in_ring']
+
+
+def test_replace_frees_old_before_load(sim):
+    r = scenario(sim, 'replace_frees_old_before_load')
+    assert r['instances'] == 1
+    assert r['name'] == 'SnakeProbe'
+    assert r['old_alive'] is False
+
+
+def test_failed_second_face_keeps_its_type(sim):
+    r = scenario(sim, 'failed_second_face_keeps_its_type')
+    assert r['raised']
+    assert r['file_kept']
+    assert r['face_now'] == 'TerminalApp'
+    assert r['in_memory'] == ['terminal', 'papier']
+    assert r['after_restart'] == ['terminal', 'papier']
+    assert r['papier'] == ['papier', 'face', 'uploaded', 'off']
+    assert r['restart_face'] == 'TerminalApp'
+
+
+def test_failed_replacement_unsaves(sim):
+    r = scenario(sim, 'failed_replacement_unsaves')
+    assert r['raised']
+    assert 'snake' in r['message'] and 'off' in r['message']
+    assert 'apps.snake.SnakeApp' in r['before']
+    assert 'apps.snake.SnakeApp' not in r['after']
+    assert any(e.endswith('AlarmApp') for e in r['after'])
+    assert r['file_kept']
+    assert not r['in_ring']
+    assert 'SnakeApp' not in r['restart_ring']
+    assert 'apps.snake.SnakeApp' not in r['restart_apps']
+
+
+def test_failed_builtin_replacement_unsaves(sim):
+    r = scenario(sim, 'failed_builtin_replacement_unsaves')
+    assert r['had_setting'] is None
+    assert r['loaded']
+    assert r['raised']
+    assert not any(e.endswith('.AlarmApp') for e in r['after'])
+    assert not r['in_ring']
+    assert 'AlarmApp' not in r['restart_ring']
+    assert 'TimerApp' in r['restart_ring']
+
+
+def test_stale_py_removed(sim):
+    r = scenario(sim, 'stale_py_removed')
+    assert not r['py']
+    assert r['mpy']
+    assert r['name'] == 'SnakeV1'
