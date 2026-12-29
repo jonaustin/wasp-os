@@ -641,24 +641,61 @@ The MicroPython build and custom-build design are described in
 Troubleshooting
 ---------------
 
-there are three boot modes of the device: ota update mode, safe mode and normal
-operation. understanding these modes is useful to help troubleshoot
-installation and boot problems.
+My watch won't start
+~~~~~~~~~~~~~~~~~~~~
+
+A watch that will not start is almost always recoverable. wasp-os and the
+wasp-bootloader are stored separately, so even a failed wasp-os install can
+usually be repaired over Bluetooth: the bootloader survives and keeps waiting
+for a new package. Find your symptom below.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - You see
+     - Do this
+   * - Stuck on the start logo
+     - Press and hold the button for about a second, then let go
+   * - Logo again, or an install that stopped halfway
+     - Send the package again: ``wasptool ota <zip>``
+   * - Frozen, or restarting over and over
+     - Hold the button about five seconds until the logo appears, let go,
+       then send a working package
+   * - No working package
+     - ``wasptool update`` installs the latest published build
+   * - ``FAILED`` on the screen, or it starts but misbehaves
+     - Start in :ref:`Safe mode`
+   * - Dark, no reaction to the button
+     - Put it on the charger; see :ref:`Switched off`
+
+The bootloader ignores the button for its first few seconds after it starts, so
+if a press does nothing, wait a moment and try again.
+
+* What can brick a sealed watch is replacing the bootloader itself (the
+  ``bootloader-*`` and ``reloader-*`` packages), above all on a low battery.
+  Installing a ``wasp-os-*`` package does not replace the bootloader.
+* Before installing, charge the watch fully, and keep the last package that
+  worked.
 
 .. _OTA update mode:
 
 OTA update mode
 ~~~~~~~~~~~~~~~
 
-Bootloader mode is entered automatically of the boot image is invalid or if the
-watchdog fires when running in another operating mode. OTA update mode can also
-be can also be entered manually by holding a physical button on the device for
-five seconds until the boot logo re-appears. When running in OTA update
-mode pressing the physical button will attempt to launch the application.
+There are three boot modes of the device: OTA update mode, safe mode and
+normal operation. Understanding these modes is useful to help troubleshoot
+installation and boot problems.
+
+Bootloader mode is entered automatically if the boot image is invalid or if
+the watchdog fires when running in another operating mode. OTA update mode can
+also be entered manually by holding a physical button on the device for five
+seconds until the boot logo re-appears. When running in OTA update mode
+pressing the physical button will attempt to launch the application.
 
 .. note::
 
-    To remain in OTA update mode it is import to release the button as
+    To remain in OTA update mode it is important to release the button as
     soon as the boot logo appears otherwise you may accidentally request
     the bootloader restart the application!
 
@@ -675,22 +712,24 @@ When the device is in OTA update mode then it will enumerate with a name
 ending in ``DFU`` (Device Firmware Update). This device can be used to
 update the application image.
 
+.. _Safe mode:
+
 Safe mode
 ~~~~~~~~~
 
 Safe mode is a special boot mode of the application that does not execute
-``main.py`` automatically (and hence that the watch will not fully boot).
+``main.py`` automatically (and hence the watch does not fully boot).
 This ensures the Python REPL is accessible for debugging. Safe mode also
-causes the watch to show it's boot activity on the screen which can be
+causes the watch to show its boot activity on the screen which can be
 useful for fixing hardware problems.
 
 Safe mode is entered if the physical button is held down when the boot
 logo disappears and the application first starts. The simplest way to
 enter safe mode is to hold down the physical button until ``Init button``
-appear on the screen, then release it.
+appears on the screen, then release it.
 
 A device running in safe mode will display the message ``Safe mode``
-on the display. To exit safe mode return to OTA update mode by
+on the display. To exit safe mode, return to OTA update mode by
 holding down the physical button for five seconds and from there
 a short press of the button will return the device to Normal operation.
 
@@ -725,6 +764,8 @@ only autoloading the software app will get you the maximum amount of RAM.
    Initially look through the open issues and see if your problem is similar,
    if so there may be useful advice in the comments on the ticket. Otherwise
    if you cannot find anything similar then please raise a new issue.
+
+.. _Switched off:
 
 Switched off
 ~~~~~~~~~~~~
