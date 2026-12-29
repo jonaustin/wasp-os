@@ -71,8 +71,8 @@ class TerminalApp():
             return None
         temp -= 273.15
         if wasp.system.units == 'Imperial':
-            return '{}°F'.format(round(temp * 1.8 + 32))
-        return '{}°C'.format(round(temp))
+            return '{}F'.format(round(temp * 1.8 + 32))
+        return '{}C'.format(round(temp))
 
     def _lines(self):
         """The rows to show, as (label, label colour, value, value colour)."""
@@ -123,13 +123,13 @@ class TerminalApp():
         if redraw or len(lines) != (len(old) if old else 0):
             # Full redraw: the notification row shifts every row
             draw.fill()
-            draw.set_font(fonts.mono18)
+            draw.set_font(fonts.sans18)
             for i, line in enumerate(lines):
                 self._row(draw, line, i)
         else:
             for i, (line, prev) in enumerate(zip(lines, old)):
                 if line != prev:
-                    draw.fill(0, 0, TOP + i * ROW, 240, fonts.mono18.height())
+                    draw.fill(0, 0, TOP + i * ROW, 240, fonts.sans18.height())
                     self._row(draw, line, i)
         self._rows = lines
 

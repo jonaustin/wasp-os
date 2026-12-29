@@ -85,7 +85,7 @@ def test_widest_rows_fit(shown, monkeypatch):
     r = rows(shown)
     assert r['[BATT]'] == '100% Charging'
     assert r['[STEP]'] == '123456 steps'
-    assert r['[WTHR]'] == '116°F'
+    assert r['[WTHR]'] == '116F'
     for _, y, width in shown:
         assert width <= 240
         assert y + 18 <= 240
@@ -134,11 +134,11 @@ def test_weather(shown):
 
     wasp.system.weatherinfo = {'temp': 295}
     app.tick(1)
-    assert rows(shown)['[WTHR]'] == '22°C'
+    assert rows(shown)['[WTHR]'] == '22C'
 
     wasp.system.units = 'Imperial'
     app.tick(1)
-    assert rows(shown)['[WTHR]'] == '71°F'
+    assert rows(shown)['[WTHR]'] == '71F'
 
 
 @pytest.mark.parametrize('bluetooth,connected,expected', [
