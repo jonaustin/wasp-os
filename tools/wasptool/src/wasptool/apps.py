@@ -148,9 +148,9 @@ STATE = (
     '_s = wasp.system\n'
     'print(repr([[type(a).__name__ for a in _s.launcher_ring],\n'
     '           type(_s.quick_ring[0]).__name__,\n'
-    "           _s.get_setting('face'),\n"
-    "           _s.get_setting('apps'),\n"
-    "           _s.get_setting('wasptool_faces')]))\n"
+    "           _s._settings.get('face'),\n"
+    "           _s._settings.get('apps'),\n"
+    "           _s._settings.get('wasptool_faces')]))\n"
 )
 
 RELEASE = 'import os\nprint(os.uname().release)\n'
@@ -420,7 +420,7 @@ async def enable_face(repl, cat, name):
 async def _record_face(repl, name):
     await repl.exec(
         'import wasp\n'
-        "_f = wasp.system.get_setting('wasptool_faces') or []\n"
+        "_f = wasp.system._settings.get('wasptool_faces') or []\n"
         f"if '{name}' not in _f:\n"
         f"    wasp.system.save_settings(wasptool_faces=_f + ['{name}'])\n"
         'del _f\n')
@@ -429,7 +429,7 @@ async def _record_face(repl, name):
 async def _forget_face(repl, name):
     await repl.exec(
         'import wasp\n'
-        "_f = wasp.system.get_setting('wasptool_faces') or []\n"
+        "_f = wasp.system._settings.get('wasptool_faces') or []\n"
         f"if '{name}' in _f:\n"
         f"    wasp.system.save_settings(wasptool_faces="
         f"[n for n in _f if n != '{name}'])\n"

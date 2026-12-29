@@ -381,6 +381,27 @@ def test_push_removes_a_stale_py(watch, tmp_path):
     assert (tmp_path / 'apps' / 'snake.mpy').exists()
 
 
+def test_snippets_work_without_get_setting(watch, tmp_path, monkeypatch):
+    # Firmware 0.5 has _settings but not Manager.get_setting().
+    monkeypatch.delattr(FakeSystem, 'get_setting')
+    (watch.tmp / 'apps' / 'terminal.mpy').write_bytes(b'x')
+    assert watch.run('app', 'list') == 0
+
+    mpy = fake_mpy_cross(tmp_path)
+    face = tmp_path / 'terminal.py'
+    face.write_bytes(b"class TerminalApp:\n    NAME = 'Terminal'\n")
+    assert watch.run('app', 'push', str(face), '--face',
+                     '--mpy-cross', mpy) == 0
+
+    # Pushing the same upload as an app exercises _forget_face too.
+    app = tmp_path / 'terminal.py'
+    assert watch.run('app', 'push', str(app), '--app',
+                     '--mpy-cross', mpy) == 0
+    assert watch.system._settings['face'] == 'apps.terminal.TerminalApp'
+    assert watch.system._settings['wasptool_faces'] == []
+    assert watch.system._settings['apps'] == ['apps.terminal.TerminalApp']
+
+
 def test_push_app(watch, tmp_path, capsys):
     src = tmp_path / 'snake.py'
     source = b"class SnakeApp:\n    NAME = 'Snake'\n"
