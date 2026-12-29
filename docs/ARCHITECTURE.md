@@ -73,7 +73,7 @@ explain why an application can fit in one form but not another:
 
 The loading method therefore affects both persistence and RAM use:
 
-1. `wasptool --exec` runs source code without permanently installing it and
+1. `wasptool exec` runs source code without permanently installing it and
    is useful for a quick test when enough RAM is available.
 2. Uploading a `.py` file stores source in `/flash`. MicroPython compiles
    it when it is imported, so this needs compiler RAM as well as space for the
@@ -85,5 +85,24 @@ The loading method therefore affects both persistence and RAM use:
 4. Freezing an application into the firmware provides the lowest RAM overhead
    and is the best option for applications that are too large to compile or
    run comfortably from `/flash`.
+
+Removing applications from `wasp.toml` frees internal flash, but no RAM, so it
+makes no more room for uploaded ones. A frozen application costs RAM only once
+it is loaded. To leave the most RAM for uploads, keep applications frozen but
+drop their `quick_ring` and `auto_load` settings, and enable them in the
+Software app when needed.
+
+As a guide, these are the heap costs of loading an application, measured on a
+32-bit Arm build of MicroPython with the heap size of the watch (42.5 KB, of
+which roughly 20 KB is free after boot):
+
+| Application | Frozen | Uploaded `.mpy` |
+|-------------|--------|-----------------|
+| Terminal    | 0.3 KB | 2.2 KB          |
+| Calculator  | 0.2 KB | 1.6 KB          |
+| Pixel Clock | 0.4 KB | 3.3 KB          |
+
+The watch itself has somewhat less free, because its hardware drivers were not
+part of the measurement.
 
 See the {ref}`uploading, precompilation and freezing sections in the application guide <Uploading in source code form>`.

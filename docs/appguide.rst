@@ -431,8 +431,13 @@ To freeze your app into the wasp-os binary add it to the wasp.toml file.
 .. note::
 
     The micropython import path "prefers" frozen modules to those found in the
-    external filesystem. If your application is both frozen and copied to
-    external FLASH then the frozen version will be loaded.
+    external filesystem, so a copy of a wasp-os module such as ``widgets.py``
+    in external FLASH is ignored.
+
+    Applications from ``wasp.toml`` are frozen as ``apps.user.<name>``, so an
+    uploaded ``apps/<name>.mpy`` does not clash with them: register it as
+    ``apps.<name>.<Name>App`` to try a newer version. The Software app lists
+    only the frozen one.
 
     In many cases it is possible to avoid rebuilding the binary in order to
     test new features by directly parsing the code in the global
@@ -467,6 +472,21 @@ To delete a file from the device:
 .. code-block:: sh
 
     wasptool eval "import os; os.remove('apps/myapp.mpy')"
+
+Uploading a watch face
+~~~~~~~~~~~~~~~~~~~~~~
+
+The Faces app and ``wasptool face`` only offer the watch faces in the
+firmware. An uploaded one must be registered by hand. Pre-compile it as above,
+then upload it, switch to it and save the choice so that it survives a reboot:
+
+.. code-block:: sh
+
+    wasptool push myface.mpy apps/myface.mpy
+    wasptool eval "import wasp; f='apps.myface.MyfaceApp'; wasp.system.register(f, watch_face=True); wasp.system.save_settings(face=f); wasp.system.switch(wasp.system.quick_ring[0])"
+
+Choosing another face in the Faces app replaces it; repeat the second command
+to get it back. Choose another face before deleting the file.
 
 Application entry points
 ------------------------
