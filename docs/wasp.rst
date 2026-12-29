@@ -167,37 +167,8 @@ itself if they ever accidentally trigger entry to recovery mode.
 
 The application's role is to carefully pet the watchdog so that it will
 trigger automatically if the hardware button is held down for five
-seconds. Key points for application robustness include:
-
-1. Unlike a normal watchdog we can be fairly relaxed about where in the
-   code we pet the dog. For example petting the dog from a timer interrupt
-   is fine, provided #4 below is honoured.
-
-2. The routine to pet the dog is predicated on the hardware button not
-   being pressed.
-
-3. The routine to pet the dog is also predicated on the hardware button
-   still being correctly configured.
-
-4. Once the system is up, the routine to pet the dog also watches that
-   the main loop is still running. Otherwise a timer interrupt keeps
-   petting the dog after a fatal error or a hang, and the watch stays dead
-   until the button is held down. On the PineTime the dog is petted from
-   the RTC interrupt and the system manager calls ``watch.alive()`` on
-   every tick. If that has not happened for five seconds, Python code is
-   stuck somewhere, and a software interrupt of the lowest priority
-   throws a ``waspnrf.Hang`` exception into it, the way Ctrl-C over the
-   console does. The system manager's
-   loop catches it like any other exception: the crash screen appears,
-   with the traceback of the stuck code a swipe away, and the console
-   stays usable, so the user decides what happens next. Only if the
-   manager is still silent after ten seconds, because the code is stuck
-   where no exception reaches (a fatal error, a stuck bus, an interrupt),
-   does the watch restart, as described below.
-
-To avoid mistakes the application should contain no subroutines that
-unconditionally pet the dog; they should all implement #2 to #4 from
-the above list.
+seconds. See :doc:`Architecture <ARCHITECTURE>` for the application robustness
+rules and current watchdog invariants.
 
 To find out why the watchdog reset the watch, the PineTime records where
 it was stuck: the watchdog's timeout interrupt, which runs just before
@@ -215,8 +186,8 @@ Recovery mode waits for an update for as long as the battery lasts, and
 only wasp-os switches the heart rate sensor off. So after a hang or a
 fatal error the watch restarts itself, while the watchdog is still being
 fed, and the bootloader starts wasp-os again. Only when the button is held
-down, or when the code is stuck where even that software interrupt cannot
-run, does the watchdog reset it into recovery mode. Otherwise
+down, or when the code is stuck where even the watchdog's software interrupt
+cannot run, does the watchdog reset it into recovery mode. Otherwise
 look the addresses up in the firmware's ELF file, for example with
 ``arm-none-eabi-addr2line -f -e firmware.elf <pc>``; the low 9 bits of the
 xPSR give the exception that was running (0 means none, 16 and up are

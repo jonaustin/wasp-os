@@ -28,6 +28,7 @@ sim = [
 docs = [
     "shibuya>=2026.7.12",
     "sphinx",
+    "myst-parser",
 ]
 
 [tool.uv]

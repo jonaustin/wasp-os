@@ -24,11 +24,12 @@ before they can be accepted. Currently there are two checks:
    your code in the simulator it is a good idea to compile wasp-os for at least
    one of the supported devices before submitting a pull-request.
 
-2. Automatic testing is performed using the simulator. The automatic tests
-   include a mixture to static QA checks, self-test code and simple "does it
-   run" tests on all applications. It is strongly recommended to run
-   ``uv run make check`` and fix any reported problems before submitting a
-   pull request. Alternatively, if you have your own github fork of wasp-os,
+2. The `simulator workflow <https://github.com/wasp-os/wasp-os/actions/workflows/sim.yml>`_
+   runs four suites: simulator tests, wasptool tests, news tests and website
+   tests. The simulator tests include a mixture of static QA checks, self-test
+   code and simple "does it run" tests on all applications. It is strongly
+   recommended to run ``uv run make check`` and fix any reported problems before
+   submitting a pull request. Alternatively, if you have your own github fork of wasp-os,
    then github can run these tests for you automatically every time you push
    a new branch to your fork.
 

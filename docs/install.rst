@@ -136,32 +136,11 @@ required.
 Senbono K9
 ~~~~~~~~~~
 
-The Senbono K9 is a circular smart watch based on an nRF52832 SoC and includes
-with a square 240x240 colour with a touch screen, a step counter and a heart
-rate sensor.
-
-The wasp-os port for Senbono K9 does not, at this point, include a driver for
-the touch screen because the protocol has not yet been reverse engineered. The
-touch screen enumerates via I2C at address 70d (0x46) and the interrupt can
-be used to detect touch screen activity but the touch coordinates cannot be
-read from the hardware. Currently the touch screen can only act as a
-multi-function button and can be used to cycle through the quick ring and
-display notifications. This makes the device usable but not fully featured.
-
-Note also that the to conceal the square display within the circular face this
-device has a heavily tinted filter over the display. This improves the look of
-the device but also significantly dims the backlight making it difficult to
-read the display in strong sunlight.
-
-DaFlasher for Android can be used to install both the
-:ref:`wasp-bootloader<Bootloader DaFlasher>` and the
-:ref:`main OS image<Main OS DaFlasher>`. No tools or disassembly is required.
-
-.. note::
-
-    The K9 is not currently built: it has no board definition for upstream
-    MicroPython yet (the PineTime's in ``wasp/boards/pinetime/micropython``
-    is the model to follow). Older releases support it.
+The Senbono K9 is unsupported: standard wasp-os firmware no longer builds it.
+If you have one and want to look after the port, please contact us through the
+`issue tracker <https://github.com/wasp-os/wasp-os/issues>`_. The
+`0.5 release notes <https://github.com/wasp-os/wasp-os/blob/main/tools/site/news/wasp-os-0.5.md>`_
+explain the change.
 
 .. _Getting a build:
 
@@ -612,12 +591,25 @@ To build only the main OS image use ``uv run make -j `nproc` BOARD=pinetime
 micropython``, and to build the optional apps in ``apps/`` (which can be copied
 to the watch at run time) use ``uv run make apps``.
 
-To run the simulator and its test suite (no toolchain needed):
+To run the simulator and its test suite (no Arm toolchain needed):
 
 .. code-block:: sh
 
     uv run make sim
     uv run make check
+
+For the full suite, including the NOR-flash tests, build MicroPython's unix
+port first:
+
+.. code-block:: sh
+
+    git submodule update --init micropython
+    make -C micropython/ports/unix submodules
+    make -C micropython/ports/unix -j4
+    uv run make check
+
+Without the unix-port binary, the two NOR-flash tests are skipped; the other
+simulator tests still run.
 
 There is also a `simulator that runs in a web browser
 <https://wasp-os.org/simulator/>`_, on MicroPython's WebAssembly port. ``uv run make browser`` builds it into ``build-browser``;
@@ -641,36 +633,8 @@ To rebuild the documentation:
 
 The docs will be browsable in ``docs/build/html`` as per Sphinx standards.
 
-About the MicroPython build
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-wasp-os builds against upstream `MicroPython <https://micropython.org/>`_
-using its nrf port. Everything wasp-os needs on top of that lives in this
-repository rather than in a MicroPython fork:
-
-* ``wasp/boards/pinetime/micropython/`` is an out-of-tree board definition,
-  passed to the nrf port as ``BOARD_DIR``: the board configuration, pin map and
-  linker scripts.
-* ``wasp/modules/waspnrf/`` is a small C module with the glue the board needs:
-  starting the low frequency clock safely after the bootloader, the watchdog
-  feeding, entering the bootloader for OTA updates and the Bluetooth console
-  status.
-* ``wasp/modules/bma42x-upy`` is the step counter driver, built as a user C
-  module.
-
-The ``micropython`` submodule points at a branch that is upstream MicroPython
-plus nrf port fixes that have been submitted upstream but not merged yet;
-once they are, it can point at upstream directly.
-
-Custom builds
-~~~~~~~~~~~~~
-
-Wasp-os can be configured to include a custom selection of apps and watch faces using the wasp.toml file.
-There are many more apps available than can fit on a device. Choose your favorites and roll your own flavor of wasp.
-Apps that are configured as quick_ring will be automatically added to the wasp quick ring (swipe left and right from
-the watch face). If an app is configured with auto load it will load into memory at startup and any apps that
-are not auto loaded can be enabled using the software app. Add as many watch faces as you like and switch
-between them using the faces app.
+The MicroPython build and custom-build design are described in
+:doc:`Architecture <ARCHITECTURE>`.
 
 .. _Troubleshooting:
 
@@ -740,11 +704,11 @@ are only two differences:
    case ``FAILED`` will appear on the display)
  * it will execute whatever it finds in ``/flash/main.py``
 
-A default version of ``main.py`` is installed automatically when wasp-os initially
-formats the external flash as a file system.
+During every boot, wasp-os recreates a default ``/flash/main.py`` whenever it is
+missing. Safe mode still allows the Python REPL without executing it.
 
 Most problems with normal mode operation occur either because ``main.py`` is
-missing, out-of-date or corrupt, or because too many applications are being started
+out-of-date or corrupt, or because too many applications are being started
 by default, resulting in the system running out of RAM.
 
 Out of memory problems are best addressed by reducing the number of applications you
