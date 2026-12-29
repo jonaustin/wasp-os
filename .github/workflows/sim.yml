@@ -47,6 +47,10 @@ jobs:
       id:   run-news-tests
       run:  uv run --locked pytest tools/test_news.py
 
+    - name: Run the firmware script tests
+      id:   run-firmware-tests
+      run:  uv run --locked pytest tools/test_firmware.py
+
     - name: Run the website tests
       id:   run-site-tests
       run:  node --test tools/site/tests/*.test.mjs
