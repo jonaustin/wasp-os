@@ -29,6 +29,8 @@ Watch faces
 
 .. automodule:: papier
 
+.. automodule:: terminal
+
 Built-in
 --------
 
