@@ -11,6 +11,8 @@ Welcome to WASP-OS's documentation!
    :caption: Contents:
 
    README
+   ROADMAP
+   ARCHITECTURE
    install
    apps
    appguide

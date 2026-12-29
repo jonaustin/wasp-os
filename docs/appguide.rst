@@ -7,9 +7,8 @@ Application Writer's Guide
 Introduction
 ------------
 
-Wasp-os, the Watch Application System in Python, has one pervasive goal that
-influences almost everything about it, from its name to its development
-roadmap: make writing applications easy (and fun).
+The project's development direction is described in the
+:doc:`Roadmap <ROADMAP>`.
 
 Applications that can be loaded, changed, adapted and remixed by the user
 are what **really** distinguishes a smart watch from a "feature watch"[#]_.
@@ -234,40 +233,8 @@ To check if your app meets these requirements you can run the following command:
     make check
 
 
-Memory, storage, and module loading
------------------------------------
-
-wasp-os uses several different kinds of storage, and understanding them helps
-explain why an application can fit in one form but not another:
-
-* **RAM** is used by the running MicroPython interpreter, application objects,
-  display buffers and the compiler. RAM is limited, and the simulator does not
-  reproduce the memory limits of a physical watch.
-* **External flash** is a separate chip that holds ``/flash``, the persistent
-  filesystem on the watch. Uploaded Python source and ``.mpy`` modules,
-  ``main.py``, settings and application data such as logs remain there across
-  reboots. In the simulator, ``build-sim/flash`` stands in for this filesystem.
-* **The firmware image and frozen modules** occupy internal flash. Frozen
-  modules are precompiled and can execute directly from internal flash, which
-  leaves more RAM available than loading an application from ``/flash``.
-
-The loading method therefore affects both persistence and RAM use:
-
-1. ``wasptool --exec`` runs source code without permanently installing it and
-   is useful for a quick test when enough RAM is available.
-2. Uploading a ``.py`` file stores source in ``/flash``. MicroPython compiles
-   it when it is imported, so this needs compiler RAM as well as space for the
-   running module.
-3. Uploading a precompiled ``.mpy`` file avoids compiling the source on the
-   watch, but the module still has the RAM overhead of an application loaded
-   from the filesystem. Modules uploaded to ``apps/`` are added to the software
-   list automatically, see :ref:`Auto loading applications in flash`.
-4. Freezing an application into the firmware provides the lowest RAM overhead
-   and is the best option for applications that are too large to compile or
-   run comfortably from ``/flash``.
-
-See the following sections for the exact upload, precompilation and freezing
-commands.
+Memory, storage, and module loading are described in
+:doc:`Architecture <ARCHITECTURE>`.
 
 How to run your application
 ---------------------------
@@ -395,9 +362,9 @@ To copy your application to the external FLASH try:
 
 At this point your application is stored on the external FLASH but it will
 not automatically be loaded. This requires you to update the ``main.py`` file
-stored in the external FLASH. When wasp-os runs for the first time it
-automatically generates this file (using ``wasp/main.py`` as a template)
-and copies it to the external FLASH. After this point ``main.py`` is user
+stored in the external FLASH. During every boot, wasp-os recreates a default
+``/flash/main.py`` whenever it is missing (using ``wasp/main.py`` as a
+template). After this point ``main.py`` is user
 modifiable and can be used to tweak the configuration of the watch before
 it starts running.
 
