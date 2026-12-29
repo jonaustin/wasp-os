@@ -13,7 +13,7 @@ import time
 
 from bleak.exc import BleakError
 
-from wasptool import __version__, ble, dafit, dfu, image, releases, watch
+from wasptool import __version__, apps, ble, dafit, dfu, image, releases, watch
 from wasptool.repl import Repl, ReplError
 
 
@@ -299,6 +299,45 @@ async def cmd_gallery(args):
             await watch.remove_image(repl, args.name)
         names = await watch.images(repl)
     print('\n'.join(names) if names else 'The gallery is empty.')
+
+
+async def cmd_app(args):
+    if args.action == 'push':
+        name, data, mpy_version = apps.read_and_compile(args.file,
+                                                        args.mpy_cross)
+        is_face = apps.type_of(args.file, args.face, args.app)
+        async with session(args) as repl:
+            if mpy_version is not None:
+                release = (await repl.exec(apps.RELEASE)).strip()
+                apps.check_version(mpy_version, release)
+            result = await apps.push(
+                repl, data, name, is_face,
+                progress_bar(f'{args.file} -> apps/{name}.mpy'))
+        print(result)
+        return
+    async with session(args) as repl:
+        if args.action == 'list':
+            rows, ram = await apps.app_list(repl)
+            print(apps.format_list(rows, ram))
+            return
+        cat = await apps.catalog(repl)
+        is_face, _ = apps.resolve(cat, args.name)
+        if args.action == 'on':
+            if is_face:
+                await apps.enable_face(repl, cat, args.name)
+                print(f'{args.name} is now the watch face')
+            else:
+                await apps.enable_app(repl, cat, args.name)
+                print(f'{args.name} is on')
+        elif args.action == 'off':
+            if is_face:
+                raise apps.AppsError(
+                    f'{args.name} is a watch face: the watch stays on a '
+                    f'face, choose another with "wasptool app on <name>"')
+            print(await apps.disable_app(repl, cat, args.name))
+        else:
+            await apps.remove(repl, cat, args.name, is_face)
+            print(f'Removed {args.name}')
 
 
 async def cmd_console(args):
@@ -659,6 +698,50 @@ def parser():
                            description='Remove an image.', parents=[common])
     a.add_argument('name')
 
+    c = command('app', cmd_app,
+                'list, push, enable and remove apps and watch faces')
+    appsub = c.add_subparsers(dest='action', metavar='ACTION')
+    c.set_defaults(action='list')
+    appsub.add_parser('list',
+                      help='show every app and watch face (the default)',
+                      parents=[common])
+    a = appsub.add_parser(
+        'push',
+        help='compile, upload and turn on an app or watch face',
+        description='Compile a .py with mpy-cross (or send '
+                    'a .mpy as it is), upload it to '
+                    'apps/<name>.mpy, replace any loaded '
+                    'copy and turn it on. Files in '
+                    'watch_faces/ are watch faces; --face '
+                    'and --app override.',
+        parents=[common])
+    a.add_argument('file')
+    a.add_argument('--face', action='store_true',
+                   help='it is a watch face, not an app')
+    a.add_argument('--app', action='store_true',
+                   help='it is an app, not a watch face')
+    a.add_argument('--mpy-cross', metavar='PATH',
+                   help='the mpy-cross to compile with (default: the one '
+                        'built in this repository, or one on the PATH)')
+    a = appsub.add_parser(
+        'on', help='turn an app on, or switch to a watch face',
+        description='Turn an app on, like ticking it in the Software app, '
+                    'or make an uploaded watch face the one in use.',
+        parents=[common])
+    a.add_argument('name')
+    a = appsub.add_parser('off', help='turn an app off, like the Software app',
+                          description='Turn an app off. It stays off over a '
+                                      'restart, like in the Software app.',
+                          parents=[common])
+    a.add_argument('name')
+    a = appsub.add_parser('rm',
+                          help='turn an app off and delete the uploaded file',
+                          description='Turn an app or watch face off and '
+                                      'delete the uploaded file. An app that '
+                                      'is only built in cannot be removed.',
+                          parents=[common])
+    a.add_argument('name')
+
     command('console', cmd_console, 'open a MicroPython prompt on the watch')
 
     c = command('reset', cmd_reset, 'reboot the watch')
@@ -714,7 +797,7 @@ def main(argv=None):
         sys.exit(130)
     except (ble.NotFound, ConnectionError, TimeoutError, IOError,
             BleakError, dfu.DfuError, dafit.DafitError, ReplError,
-            watch.NotAvailable, image.ImageError,
+            watch.NotAvailable, image.ImageError, apps.AppsError,
             releases.ReleaseError) as e:
         print(f'wasptool: {e}', file=sys.stderr)
         sys.exit(1)

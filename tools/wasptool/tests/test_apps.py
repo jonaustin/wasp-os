@@ -1,0 +1,554 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""The "wasptool app" commands, host side.
+
+The watch snippets run here against a fake wasp.system and a fake
+appregistry, through the same exec harness the raw REPL gives: the
+snippets are real code, compiled and run one exec at a time.
+"""
+
+import asyncio
+import contextlib
+import io
+import os
+import sys
+import traceback
+import types
+
+import pytest
+
+from wasptool import apps, cli
+from wasptool.repl import ReplError
+
+
+class SnakeApp:
+    NAME = 'Snake'
+
+
+class BrokenApp:
+    NAME = 'Broken'
+
+    def __init__(self):
+        raise MemoryError('memory allocation failed, allocating 4096 bytes')
+
+
+class TerminalApp:
+    NAME = 'Terminal'
+
+
+class AlarmApp:
+    NAME = 'Alarm'
+
+
+class CalculatorApp:
+    NAME = 'Calculator'
+
+
+class ClockApp:
+    NAME = 'Clock'
+
+
+class WeekClockApp:
+    NAME = 'WeekClk'
+
+
+SOFTWARE = (
+    ('apps.user.alarm', 'Alarm'),
+    ('apps.user.calculator', 'Calculator'),
+)
+FACES = (
+    ('apps.user.clock', 'Clock'),
+    ('apps.user.week_clock', 'Week Clock'),
+)
+
+CLASSES = {
+    'apps.user.alarm.AlarmApp': AlarmApp,
+    'apps.user.calculator.CalculatorApp': CalculatorApp,
+    'apps.user.clock.ClockApp': ClockApp,
+    'apps.user.week_clock.WeekClockApp': WeekClockApp,
+    'apps.snake.SnakeApp': SnakeApp,
+    'apps.broken.BrokenApp': BrokenApp,
+    'apps.terminal.TerminalApp': TerminalApp,
+}
+
+
+class FakeSystem:
+    """The bits of wasp.system the snippets use, as the firmware has them.
+
+    Uploaded modules load from the apps/ directory the way the firmware's
+    import does, so a re-pushed file changes what gets loaded.
+    """
+
+    def __init__(self, face='WeekClockApp', ring=()):
+        self.launcher_ring = list(ring)
+        self.quick_ring = [CLASSES['apps.user.week_clock.WeekClockApp']()]
+        self.app = self.quick_ring[0]
+        self._settings = {}
+
+    def _load(self, path):
+        cls = CLASSES.get(path)
+        parts = path.split('.')
+        if len(parts) == 3 and parts[0] == 'apps':
+            stem, name = parts[1], parts[2]
+            for variant in (f'apps/{stem}.mpy', f'apps/{stem}.py'):
+                try:
+                    with open(variant) as f:
+                        source = f.read()
+                except OSError:
+                    continue
+                ns = {}
+                exec(compile(source, variant, 'exec'), ns)
+                if name in ns:
+                    return ns[name]
+        return cls
+
+    def register(self, app, quick_ring=False, watch_face=False,
+                 no_except=False):
+        if isinstance(app, str):
+            cls = self._load(app)
+            try:
+                if cls is None:
+                    raise ImportError(app)
+                inst = cls()
+            except Exception as e:
+                if not no_except:
+                    raise
+                # The firmware prints it with sys.print_exception
+                print(f'{type(e).__name__}: {e}')
+                return
+        else:
+            inst = app
+        if watch_face:
+            self.quick_ring[0] = inst
+        elif quick_ring:
+            self.quick_ring.append(inst)
+        else:
+            self.launcher_ring.append(inst)
+            self.launcher_ring.sort(key=lambda a: a.NAME)
+
+    def get_setting(self, name, default=None):
+        return self._settings.get(name, default)
+
+    def save_settings(self, **changes):
+        self._settings.update(changes)
+
+    def switch(self, app):
+        self.app = app
+
+
+class SimRepl:
+    """Runs the snippets the way the raw REPL does: one exec at a time,
+    sharing a namespace, and raises what the watch would raise."""
+
+    def __init__(self):
+        self.ns = {}
+        self.codes = []
+
+    async def exec(self, code, timeout=10.0):
+        if isinstance(code, str):
+            code = code.encode()
+        self.codes.append(code)
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                exec(compile(code.decode(), '<watch>', 'exec'), self.ns)
+        except BaseException:
+            err.write(traceback.format_exc())
+        if err.getvalue():
+            raise ReplError(err.getvalue())
+        return out.getvalue()
+
+
+@pytest.fixture
+def watch(monkeypatch, tmp_path):
+    """A fake watch: wasp, appregistry and gc stubbed, a temp /flash."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'apps').mkdir()
+    system = FakeSystem()
+    wasp = types.ModuleType('wasp')
+    wasp.system = system
+    appregistry = types.ModuleType('appregistry')
+    appregistry.software_list = SOFTWARE
+    appregistry.faces_list = FACES
+    monkeypatch.setitem(sys.modules, 'wasp', wasp)
+    monkeypatch.setitem(sys.modules, 'appregistry', appregistry)
+    monkeypatch.setattr('gc.mem_free', lambda: 18842, raising=False)
+    monkeypatch.setattr(apps, 'RELEASE', 'print("1.24.0")\n')
+
+    repl = SimRepl()
+    sessions = []
+
+    @contextlib.asynccontextmanager
+    async def session(args, resume=True):
+        sessions.append(args)
+        yield repl
+
+    monkeypatch.setattr(cli, 'session', session)
+
+    def run(*argv):
+        with pytest.raises(SystemExit) as e:
+            cli.main(list(argv))
+        return e.value.code
+
+    return types.SimpleNamespace(run=run, repl=repl, system=system,
+                                 sessions=sessions, tmp=tmp_path)
+
+
+def fake_mpy_cross(tmp_path, version='1.24.0'):
+    """An mpy-cross stand-in: reports a version, compiles by copying."""
+    script = tmp_path / 'mpy-cross'
+    script.write_text(
+        '#!/bin/sh\n'
+        f'if [ "$1" = "--version" ]; then echo "mpy-cross v{version}"; '
+        'exit 0; fi\n'
+        'out=""; src=""\n'
+        'while [ $# -gt 0 ]; do\n'
+        '    case "$1" in\n'
+        '        -o) out="$2"; shift 2 ;;\n'
+        '        *) src="$1"; shift ;;\n'
+        '    esac\n'
+        'done\n'
+        'cp "$src" "$out"\n')
+    script.chmod(0o755)
+    return str(script)
+
+
+def test_class_names():
+    assert apps.class_name('snake') == 'SnakeApp'
+    assert apps.class_name('game_of_life') == 'GameOfLifeApp'
+    assert apps.class_name('week_clock') == 'WeekClockApp'
+    assert apps.stem_of_class('GameOfLifeApp') == 'game_of_life'
+    assert apps.stem_of_class('WeekClockApp') == 'week_clock'
+    assert apps.stem_of_class('SnakeApp') == 'snake'
+
+
+def test_type_of():
+    assert apps.type_of('watch_faces/terminal.py', False, False)
+    assert not apps.type_of('apps/snake.py', False, False)
+    assert not apps.type_of('snake.mpy', False, False)
+    assert apps.type_of('apps/terminal.py', True, False)
+    assert not apps.type_of('watch_faces/snake.py', False, True)
+
+
+def test_find_mpy_cross_order(monkeypatch, tmp_path):
+    monkeypatch.setattr(apps, 'REPO_ROOT', tmp_path)
+    monkeypatch.setattr('shutil.which', lambda name: '/usr/bin/mpy-cross')
+    assert apps.find_mpy_cross() == '/usr/bin/mpy-cross'
+    (tmp_path / 'micropython' / 'mpy-cross' / 'build').mkdir(parents=True)
+    built = tmp_path / 'micropython' / 'mpy-cross' / 'build' / 'mpy-cross'
+    built.write_text('#!/bin/sh\n')
+    assert apps.find_mpy_cross() == str(built)
+    option = fake_mpy_cross(tmp_path)
+    assert apps.find_mpy_cross(option) == option
+    with pytest.raises(apps.AppsError):
+        apps.find_mpy_cross(str(tmp_path / 'nope'))
+
+
+def test_version_check():
+    apps.check_version('mpy-cross v1.24.0', '1.24.0')
+    apps.check_version('mpy-cross v1.24.1', '1.24.0')
+    apps.check_version('', '1.24.0')
+    apps.check_version('mpy-cross v1.24.0', '')
+    with pytest.raises(apps.AppsError) as e:
+        apps.check_version('mpy-cross v1.20.0', '1.24.0')
+    assert '1.20.0' in str(e.value) and '1.24.0' in str(e.value)
+
+
+def test_read_and_compile_needs_a_compiler(monkeypatch, tmp_path):
+    monkeypatch.setattr(apps, 'REPO_ROOT', tmp_path)
+    monkeypatch.setattr('shutil.which', lambda name: None)
+    src = tmp_path / 'myapp.py'
+    src.write_text('class MyAppApp():\n    NAME = "My"\n')
+    with pytest.raises(apps.AppsError) as e:
+        apps.read_and_compile(src)
+    assert 'mpy-cross' in str(e.value)
+    # A .mpy needs no compiler
+    mpy = tmp_path / 'myapp.mpy'
+    mpy.write_bytes(b'\x00')
+    assert apps.read_and_compile(mpy) == ('myapp', b'\x00', None)
+    bad = tmp_path / 'myapp.txt'
+    bad.write_text('x')
+    with pytest.raises(apps.AppsError):
+        apps.read_and_compile(bad)
+
+
+def test_missing_compiler_message(watch, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(apps, 'REPO_ROOT', tmp_path)
+    monkeypatch.setattr('shutil.which', lambda name: None)
+    src = tmp_path / 'myapp.py'
+    src.write_text('class MyAppApp():\n    NAME = "My"\n')
+    assert watch.run('app', 'push', str(src)) == 1
+    err = capsys.readouterr().err
+    assert 'mpy-cross' in err and 'build' in err
+    # Nothing uploaded, and no connection attempted
+    assert not watch.sessions
+    assert not list((tmp_path / 'apps').iterdir())
+
+
+def test_version_mismatch_aborts_before_uploading(watch, tmp_path, capsys):
+    mpy = fake_mpy_cross(tmp_path, '1.20.0')
+    src = tmp_path / 'myapp.py'
+    src.write_text('class MyAppApp():\n    NAME = "My"\n')
+    # The fake watch runs 1.24.0 (apps.RELEASE is stubbed in the fixture)
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 1
+    err = capsys.readouterr().err
+    assert '1.20.0' in err and '1.24.0' in err
+    assert not list((tmp_path / 'apps').iterdir())
+
+
+def test_list_layout_and_widths():
+    rows = [('calculator', 'app', 'built in', 'off'),
+            ('snake', 'app', 'uploaded', 'on'),
+            ('terminal', 'face', 'uploaded', 'on'),
+            ('week_clock', 'face', 'built in', 'off')]
+    out = apps.format_list(rows, 18842)
+    assert out == (
+        'NAME            TYPE   SOURCE      STATE\n'
+        'calculator      app    built in    off\n'
+        'snake           app    uploaded    on\n'
+        'terminal        face   uploaded    on\n'
+        'week_clock      face   built in    off\n'
+        '\n'
+        'RAM free: 18.4 KB')
+    assert all(len(line) <= 80 for line in out.splitlines())
+    # A long name widens the column, never wraps
+    out = apps.format_list([('a_very_long_uploaded_app_name', 'app',
+                             'uploaded', 'off')], 20480)
+    assert all(len(line) <= 80 for line in out.splitlines())
+
+
+def test_list_shows_built_in_uploaded_both_and_states(watch):
+    (watch.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
+    (watch.tmp / 'apps' / 'calculator.mpy').write_bytes(b'x')
+    watch.system.register('apps.user.alarm.AlarmApp')
+    watch.system.quick_ring[0] = CLASSES['apps.terminal.TerminalApp']()
+    watch.system.app = watch.system.quick_ring[0]
+    watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    watch.system._settings['wasptool_faces'] = ['terminal']
+    assert watch.run('app') == 0
+    assert watch.run('app', 'list') == 0
+
+
+def test_list_output(watch, capsys):
+    (watch.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
+    (watch.tmp / 'apps' / 'calculator.mpy').write_bytes(b'x')
+    (watch.tmp / 'apps' / 'terminal.mpy').write_bytes(b'x')
+    watch.system.register('apps.user.alarm.AlarmApp')
+    watch.system.quick_ring[0] = CLASSES['apps.terminal.TerminalApp']()
+    watch.system.app = watch.system.quick_ring[0]
+    watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    watch.system._settings['wasptool_faces'] = ['terminal']
+    assert watch.run('app', 'list') == 0
+    out = capsys.readouterr().out
+    assert out == (
+        'NAME            TYPE   SOURCE      STATE\n'
+        'alarm           app    built in    on\n'
+        'calculator      app    both        off\n'
+        'clock           face   built in    off\n'
+        'snake           app    uploaded    off\n'
+        'terminal        face   uploaded    on\n'
+        'week_clock      face   built in    off\n'
+        '\n'
+        'RAM free: 18.4 KB\n')
+
+
+def test_push_app(watch, tmp_path, capsys):
+    src = tmp_path / 'snake.py'
+    source = b"class SnakeApp:\n    NAME = 'Snake'\n"
+    src.write_bytes(source)
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    out = capsys.readouterr().out
+    assert out == 'apps/snake.mpy is on\n'
+    assert (tmp_path / 'apps' / 'snake.mpy').read_bytes() == source
+    assert watch.system.get_setting('apps') == ['apps.snake.SnakeApp']
+    assert [a.NAME for a in watch.system.launcher_ring] == ['Snake']
+
+
+def test_push_face(watch, tmp_path):
+    src = tmp_path / 'watch_faces' / 'terminal.py'
+    src.parent.mkdir()
+    src.write_bytes(b"class TerminalApp:\n    NAME = 'Terminal'\n")
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    face = watch.system.quick_ring[0]
+    assert type(face).__name__ == 'TerminalApp' and face.NAME == 'Terminal'
+    assert watch.system.get_setting('face') == 'apps.terminal.TerminalApp'
+    assert watch.system.get_setting('wasptool_faces') == ['terminal']
+
+
+def test_push_app_forgets_a_face_record(watch, tmp_path):
+    watch.system._settings['wasptool_faces'] = ['snake']
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b'class SnakeApp:\n    NAME = "Snake"\n')
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    assert watch.system.get_setting('wasptool_faces') == []
+
+
+def test_push_replaces_a_loaded_copy(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'v1'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'v2'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    snakes = [a for a in watch.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    assert len(snakes) == 1 and snakes[0].NAME == 'v2'
+    assert watch.system.get_setting('apps') == ['apps.snake.SnakeApp']
+
+
+def test_on_is_idempotent(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b'class SnakeApp:\n    NAME = "Snake"\n')
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    assert watch.run('app', 'on', 'snake') == 0
+    assert watch.run('app', 'on', 'snake') == 0
+    snakes = [a for a in watch.system.launcher_ring
+              if type(a).__name__ == 'SnakeApp']
+    assert len(snakes) == 1
+    assert watch.system.get_setting('apps') == ['apps.snake.SnakeApp']
+
+
+def test_first_save_keeps_the_other_enabled_apps(watch):
+    watch.system.register('apps.user.alarm.AlarmApp')
+    src = watch.tmp / 'snake.py'
+    src.write_bytes(b'class SnakeApp:\n    NAME = "Snake"\n')
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(watch.tmp)) == 0
+    entries = watch.system.get_setting('apps')
+    assert 'apps.snake.SnakeApp' in entries
+    assert 'apps.user.alarm.AlarmApp' in entries
+    # System apps are not in the setting, as in the Software app's save
+    assert not any(e.endswith(('StepCounterApp', 'SettingsApp', 'SoftwareApp',
+                               'AboutApp')) for e in entries)
+
+
+def test_off_and_on(watch, tmp_path, capsys):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b'class SnakeApp:\n    NAME = "Snake"\n')
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    capsys.readouterr()
+    assert watch.run('app', 'off', 'snake') == 0
+    assert capsys.readouterr().out == 'snake is off\n'
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'SnakeApp']
+    assert watch.system.get_setting('apps') == []
+    # An app that is not loaded and not in the setting: off keeps it that way
+    assert watch.run('app', 'off', 'snake') == 0
+    assert watch.run('app', 'on', 'snake') == 0
+    assert len([a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'SnakeApp']) == 1
+
+
+def test_off_keeps_an_autoloaded_builtin_off(watch):
+    # The alarm app is auto-loaded at boot: the first save must write the
+    # setting without it, or the restart brings it back
+    watch.system.register('apps.user.alarm.AlarmApp')
+    assert watch.run('app', 'off', 'alarm') == 0
+    entries = watch.system.get_setting('apps')
+    assert entries == []
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'AlarmApp']
+
+
+def test_rm_uploaded(watch, tmp_path):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b'class SnakeApp:\n    NAME = "Snake"\n')
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 0
+    assert watch.run('app', 'rm', 'snake') == 0
+    assert not (tmp_path / 'apps' / 'snake.mpy').exists()
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'SnakeApp']
+    assert watch.system.get_setting('apps') == []
+
+
+def test_rm_removes_both_variants(watch, tmp_path):
+    (watch.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
+    (watch.tmp / 'apps' / 'snake.py').write_bytes(b'x')
+    assert watch.run('app', 'rm', 'snake') == 0
+    assert not (watch.tmp / 'apps' / 'snake.mpy').exists()
+    assert not (watch.tmp / 'apps' / 'snake.py').exists()
+
+
+def test_rm_refuses_a_builtin_only_app(watch, capsys):
+    assert watch.run('app', 'rm', 'alarm') == 1
+    err = capsys.readouterr().err
+    assert 'built in' in err and 'off' in err
+
+
+def test_off_refuses_a_face(watch, capsys):
+    (watch.tmp / 'apps' / 'terminal.mpy').write_bytes(b'x')
+    watch.system.quick_ring[0] = CLASSES['apps.terminal.TerminalApp']()
+    watch.system.app = watch.system.quick_ring[0]
+    watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    watch.system._settings['wasptool_faces'] = ['terminal']
+    assert watch.run('app', 'off', 'terminal') == 1
+    err = capsys.readouterr().err
+    assert 'watch face' in err and 'app on' in err
+
+
+def test_unknown_name_lists_the_names(watch, capsys):
+    assert watch.run('app', 'on', 'nosuch') == 1
+    err = capsys.readouterr().err
+    assert 'nosuch' in err and 'alarm' in err and 'week_clock' in err
+
+
+def test_failed_load_leaves_it_off_and_unsaved(watch, tmp_path, capsys):
+    mpy = fake_mpy_cross(tmp_path)
+    src = tmp_path / 'broken.py'
+    src.write_bytes(b'class BrokenApp():\n    def __init__(self):\n'
+                    b'        raise MemoryError()\n')
+    assert watch.run('app', 'push', str(src), '--mpy-cross', mpy) == 1
+    err = capsys.readouterr().err
+    assert 'broken' in err and 'MemoryError' in err
+    # The file is kept, the app is off and unsaved
+    assert (tmp_path / 'apps' / 'broken.mpy').exists()
+    assert watch.system.get_setting('apps') is None
+    assert not [a for a in watch.system.launcher_ring
+                if type(a).__name__ == 'BrokenApp']
+
+
+def test_uploaded_reads_one_entry_per_exec(monkeypatch):
+    entries = [('a.py', 0x4000, 0), ('b.mpy', 0x4000, 0), ('c.txt', 0x4000, 0)]
+    pulled = []
+
+    def fake_ilistdir(path):
+        assert path == 'apps'
+
+        def gen():
+            for entry in entries:
+                pulled.append(entry)
+                yield entry
+        return gen()
+
+    def no_listdir(name):
+        raise AssertionError('os.listdir must not be used on the watch')
+
+    monkeypatch.setattr(os, 'ilistdir', fake_ilistdir, raising=False)
+    monkeypatch.setattr(os, 'listdir', no_listdir)
+    repl = SimRepl()
+    assert asyncio.run(apps._uploaded(repl)) == {'a', 'b'}
+    assert len(pulled) == 3
+    # One entry per exec: the loop snippet stays small
+    loop_execs = [c for c in repl.codes if c == apps.DIR_NEXT.encode()]
+    assert len(loop_execs) == 4  # three entries plus the StopIteration
+    assert len(apps.DIR_NEXT.encode()) < 300
+
+
+def test_uploaded_falls_back_to_listdir(monkeypatch):
+    monkeypatch.delattr(os, 'ilistdir', raising=False)
+    monkeypatch.setattr(os, 'listdir', lambda path: ['x.py', 'y.mpy', 'z'])
+    repl = SimRepl()
+    assert asyncio.run(apps._uploaded(repl)) == {'x', 'y'}
+
+
+def test_uploaded_without_an_apps_dir(monkeypatch):
+    def no_dir(path):
+        raise OSError('no such directory')
+    monkeypatch.setattr(os, 'ilistdir', no_dir, raising=False)
+    repl = SimRepl()
+    assert asyncio.run(apps._uploaded(repl)) == set()
