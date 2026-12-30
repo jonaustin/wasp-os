@@ -155,7 +155,8 @@ class Tracer:
         self._prev_free = None
 
     def _emit(self, rec):
-        self._stream.write(json.dumps(rec))
+        # Streamed: a fragmented heap may not have room for the whole string.
+        json.dump(rec, self._stream)
         self._stream.write('\n')
 
     def checkpoint(self, name, free=None, largest=None, sample_low=False,

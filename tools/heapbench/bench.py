@@ -80,6 +80,9 @@ def _run_target(out_dir, script, args, extra_env=()):
     the caller decides whether a non-zero exit is fatal (a workload may exit
     non-zero after writing a partial trace under heap pressure).
     """
+    # Apps save settings as they run (Settings does on every exit), which would
+    # carry into the next run.
+    _write_json(os.path.join(FIXTURE, 'settings.json'), SETTINGS)
     argv = ' '.join(_shell_quote(a) for a in args)
     inner = ('cd /build/fixture && /build/%s/micropython -X heapsize=%s %s %s'
              % (out_dir, _heap_size(), script, argv))
@@ -388,6 +391,9 @@ def gen_lifecycle(candidates):
     return entries
 
 
+SETTINGS = {}
+
+
 def gen_settings(candidates):
     """A saved configuration for the reboot run: face + a few enabled apps."""
     names = [c['name'] for c in candidates
@@ -398,7 +404,6 @@ def gen_settings(candidates):
         'brightness': 5, 'notify_level': 2, 'units': 'metric',
         'bluetooth': True,
     }
-    _write_json(os.path.join(FIXTURE, 'settings.json'), settings)
     return settings
 
 
@@ -469,7 +474,7 @@ def main(argv=None):
 
     frozen, uploaded = gen_pools(candidates, fillers, mpy_sizes)
     lifecycle_entries = gen_lifecycle(candidates)
-    gen_settings(candidates)
+    SETTINGS.update(gen_settings(candidates))
 
     raw = os.path.join(out_dir, 'raw')
     os.makedirs(raw, exist_ok=True)
@@ -767,6 +772,7 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
     # Copy the saved-face settings and both capacity pools into the tracked
     # baseline so the face/source and the exact candidate order are preserved,
     # not only under gitignored build-heapbench/fixture.
+    _write_json(os.path.join(FIXTURE, 'settings.json'), SETTINGS)
     fixture_cfg = {}
     for name in ('settings.json', 'pool_frozen.tsv', 'pool_uploaded.tsv'):
         src = os.path.join(FIXTURE, name)

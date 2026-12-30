@@ -1,5 +1,0 @@
-Set         Enabled Usable First failure                               Launch ms
---------------------------------------------------------------------------------
-frozen            6      5 faces (MemoryError) [42 left]                      23
-uploaded          3      3 flashlight (MemoryError) [44 left]                 29
-fixed test set, smallest file first: compare runs only, not a limit for a watch

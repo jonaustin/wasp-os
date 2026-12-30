@@ -764,6 +764,12 @@ def test_baseline_measures_every_app_and_fits_the_startup_heap():
         # The workload must start with the room a plain boot leaves, or it
         # measures its own footprint.
         room = json.loads((base / 'summary.json').read_text())
+        assert room['capacity_inferred'] == []
+        assert room['reboot']['failed'] == []
+        # Every run starts from the same saved settings.
+        repeat = room['repeat_variance']
+        assert (repeat['free_min'], repeat['free_max']) == (
+            room['after_startup']['free'],) * 2
         for form in ('frozen', 'uploaded'):
             rows = profiler.parse_trace(
                 (base / 'raw' / ('capacity_%s.json' % form)).read_text())
