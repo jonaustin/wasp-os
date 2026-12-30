@@ -138,6 +138,11 @@ class SettingsApp():
         reports a drag as a swipe. Any other left or right swipe navigates
         away as usual.
         """
+        if self._controls is None:
+            # An event that arrived before the page was drawn (for example
+            # just after backgrounding): redraw rather than raise.
+            self._draw()
+            return
         if event[0] == wasp.EventType.UP:
             self._sett_index += 1
             self._draw()
@@ -145,7 +150,6 @@ class SettingsApp():
             self._sett_index -= 1
             self._draw()
         elif self._current_setting in ('Brightness', 'Notification Level') \
-                and self._controls is not None \
                 and 60 <= event[2] < 160:
             # Along the slider row. The swipe is reported near where it
             # started, so step in its direction rather than jump to it.

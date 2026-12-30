@@ -919,6 +919,24 @@ def test_settings_workload_needs_settings_in_the_ring(monkeypatch):
         host.lib.run_settings_visits(host.tracer, 1)
 
 
+def test_settings_visits_summary_reports_each_checkpoint():
+    """The summary keeps the before/after free and largest per visit."""
+    recs = [
+        {'stage': 'settings:visit1:before', 'free': 9000, 'largest': 1024},
+        {'stage': 'settings:visit1:after', 'free': 8992, 'largest': 1008},
+        {'stage': 'settings:visit2:before', 'free': 8992, 'largest': 1008},
+        {'stage': 'settings:visit2:after', 'free': 8992, 'largest': 1008},
+    ]
+    out = bench._settings_visits(recs)
+    assert out == {
+        'cycles': 2,
+        'free_before_first': 9000,
+        'free_after_each': [8992, 8992],
+        'largest_after_each': [1008, 1008],
+        'retained': 8,
+    }
+
+
 def test_warm_failure_and_failed_restore_are_not_usable():
     recs = [
         _app_rec('a', 'frozen', 'cold', 'ok', launch_ms=5),

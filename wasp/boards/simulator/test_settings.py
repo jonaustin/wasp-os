@@ -97,6 +97,11 @@ def _refs(app):
     return [weakref.ref(c) for c in app._controls]
 
 
+def _control_types(app):
+    """The types of the controls the app currently holds."""
+    return tuple(type(c) for c in app._controls or ())
+
+
 def _open_page(system, name):
     """Switch to Settings and swipe up to the named page."""
     app = _settings(system)
@@ -141,6 +146,7 @@ def test_repeated_visits_release_controls(boot):
     """Five visits: each page's controls die, nothing accumulates."""
     app = _settings(boot)
     system = boot
+    attrs = sorted(vars(app))
     for _ in range(5):
         system.switch(app)
         seen = []
@@ -152,6 +158,7 @@ def test_repeated_visits_release_controls(boot):
         assert all(r() is None for r in seen), \
             'a visit left its controls reachable'
         assert _held_widgets(app) == []
+        assert sorted(vars(app)) == attrs
 
 
 def test_each_page_holds_only_its_controls(boot):
@@ -224,6 +231,32 @@ def test_notification_page(boot):
     app.swipe((wasp.EventType.RIGHT, 110, 110))
     assert boot.notify_level == 2
     assert app._controls[0].value == 1
+
+
+def test_events_before_a_page_is_drawn_stay_usable(boot):
+    """Touch or swipe with no controls redraws the page instead of raising."""
+    app = type(_settings(boot))()
+    assert app._controls is None
+    boot.brightness = 2
+
+    # A swipe before foreground() draws the page; it does not navigate.
+    app.swipe((wasp.EventType.RIGHT, 110, 110))
+    assert app._current_setting == 'Brightness'
+    assert app._sett_index == 0
+    assert boot.brightness == 2
+    assert _control_types(app) == (wasp.widgets.Slider,
+                                   wasp.widgets.ScrollIndicator)
+
+    # The same after background() released the controls: the first touch
+    # redraws the page, the next one acts on it.
+    app.background()
+    assert app._controls is None
+    app.touch((wasp.EventType.TOUCH, 10, 110))
+    assert boot.brightness == 2
+    assert _control_types(app) == (wasp.widgets.Slider,
+                                   wasp.widgets.ScrollIndicator)
+    app.touch((wasp.EventType.TOUCH, 10, 110))
+    assert boot.brightness == 1
 
 
 def test_time_page(boot_clock):
@@ -361,6 +394,7 @@ def test_save_and_reload(monkeypatch, tmp_path):
     with start_watch(monkeypatch, tmp_path) as system:
         app = _settings(system)
         system.brightness = 3
+        system.bluetooth = True
         system.switch(app)
         app.touch((wasp.EventType.TOUCH, 10, 110))  # brightness -> 1
         app.swipe((wasp.EventType.UP, 120, 120))
@@ -368,13 +402,17 @@ def test_save_and_reload(monkeypatch, tmp_path):
         app.swipe((wasp.EventType.UP, 120, 120))
         app.swipe((wasp.EventType.UP, 120, 120))
         app.touch((wasp.EventType.TOUCH, 120, 114))  # units -> Imperial
+        app.swipe((wasp.EventType.UP, 120, 120))
+        app.touch((wasp.EventType.TOUCH, 120, 114))  # Bluetooth -> Off
         assert writes == [], 'a visit wrote outside save_settings()'
 
         system.switch(system.quick_ring[0])  # background() saves
         assert writes == ['settings.json']
         assert system.brightness == 1
         assert system.units == 'Imperial'
+        assert system.bluetooth is False
 
     with start_watch(monkeypatch, tmp_path) as system:
         assert system.brightness == 1
         assert system.units == 'Imperial'
+        assert system.bluetooth is False
