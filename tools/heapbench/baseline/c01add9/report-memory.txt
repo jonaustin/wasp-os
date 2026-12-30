@@ -1,0 +1,43 @@
+Room for more apps after startup: 12400 B free, largest block 10304 B
+
+                                  Built in              Uploaded
+App                         On B    Open B        On B    Open B
+----------------------------------------------------------------
+read_me                      320       320         320       320
+faces                        416      1216         992      1904
+flashlight                   416       432         624       640
+chrono                       464       496         928       976
+word_clock                   480       560        1568      1648
+calculator                   496       496        1824      1824
+fibonacci_clock              528       560        1152      1184
+hello                        528       528         544       544
+papier                       544       640        4000      4096
+demo                         576       576        3872      3872
+gallery                      624       672        2176      2224
+resistor_clock               624       640         928       944
+template                     624       624        1024      1024
+terminal                     640      1264        1696      2192
+dual_clock                   656       688         992      1024
+haiku                        656       784         880      1008
+sports                       688       704        1216      1232
+clock                        736       768        1408      1440
+puzzle15                     736       944        2832      3040
+stopwatch                    736       752        1408      1424
+beacon                       752       768        1696      1712
+morse                        784       784        1984      1984
+pixel_clock                  784      1024        2528      2768
+timer                        816       832        2352      2368
+weather                      832       832        2208      2208
+level                        848       864        1888      1904
+phone_finder                 848       960        1696      1808
+play2048                     880      1072        2800      2992
+four_in_a_row                912       912        2736      2736
+pomodoro                     944      1952        3904      4912
+week_clock                   944       976        1072      1104
+snake                       1136      1136        2768      2768
+alarm                       1232      2256        5472      6496
+heart                       1248      2512        1920      3184
+music_player                1296      1296        3216      3216
+test                        1296      1440        4560      4576
+game_of_life                1728      1728        2992      2992
+Each app alone. On: kept while enabled. Open: held on screen, with On.

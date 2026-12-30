@@ -97,14 +97,14 @@ bytes the GC heap retains across the load, with no other user application
 loaded -- measured with the ``heapbench``
 profiler ({ref}`heapbench <heapbench>`) on a 32-bit MicroPython with the
 watch's 42.5 KB heap and the same OS frozen into the image. A driver-less boot
-leaves 20640 B free after the manager loads and 11248 B after the checked-in
+leaves 20736 B free after the manager loads and 12400 B after the checked-in
 ``wasp.toml``'s auto-loaded apps, saved settings and first watch face.
 
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
-| Terminal    | 736 B  | 1728 B          | 1716 B      |
-| Calculator  | 592 B  | 1904 B          | 1746 B      |
-| Pixel Clock | 880 B  | 2720 B          | 2407 B      |
+| Terminal    | 640 B  | 1696 B          | 1716 B      |
+| Calculator  | 496 B  | 1824 B          | 1746 B      |
+| Pixel Clock | 784 B  | 2528 B          | 2407 B      |
 
 A frozen application's bytecode lives in the image, not on the heap
 (``do_execute_proto_fun``, ``micropython/py/builtinimport.c``), so its cost is

@@ -1,0 +1,472 @@
+{
+  "generated_utc": "2026-12-30T14:35:50.997723+00:00",
+  "repo_rev": "c01add9",
+  "repo_rev_full": "c01add91dc466978d4d0074454efa3abc94fd9d1",
+  "tools_sha256": "bfbf86bee924ef26a2c32edec78234f0c4056b4ca12f0c44cbf04de9e0fae0ee",
+  "heap_size_bytes": 42528,
+  "appregistry_sha256": "26a505830d033d9b131557cf62fc3df16198d08da3db19b7a3062ae267141349",
+  "candidates": {
+    "real": 37,
+    "filler": 12
+  },
+  "after_startup": {
+    "free": 12400,
+    "largest": 10304
+  },
+  "capacity": {
+    "frozen": {
+      "set": "frozen",
+      "enabled": 16,
+      "usable": 15,
+      "failed": 1,
+      "not_attempted": 29,
+      "first_failure": {
+        "label": "calculator",
+        "exception": "MemoryError",
+        "stage": "register"
+      },
+      "exhausted": true,
+      "not_restored": [
+        "faces"
+      ],
+      "launch_ms": {
+        "n": 16,
+        "min": 10,
+        "median": 25,
+        "max": 81
+      }
+    },
+    "uploaded": {
+      "set": "uploaded",
+      "enabled": 8,
+      "usable": 8,
+      "failed": 1,
+      "not_attempted": 39,
+      "first_failure": {
+        "label": "template",
+        "exception": "MemoryError",
+        "stage": "register"
+      },
+      "exhausted": true,
+      "not_restored": [],
+      "launch_ms": {
+        "n": 8,
+        "min": 9,
+        "median": 20,
+        "max": 81
+      }
+    }
+  },
+  "capacity_runs": {
+    "frozen": {
+      "runs": [
+        {
+          "enabled": 16,
+          "usable": 15,
+          "not_restored": [
+            "faces"
+          ],
+          "first_failure": {
+            "label": "calculator",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 16,
+            "min": 10,
+            "median": 25,
+            "max": 81
+          }
+        },
+        {
+          "enabled": 16,
+          "usable": 15,
+          "not_restored": [
+            "faces"
+          ],
+          "first_failure": {
+            "label": "calculator",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 16,
+            "min": 10,
+            "median": 27,
+            "max": 82
+          }
+        },
+        {
+          "enabled": 16,
+          "usable": 15,
+          "not_restored": [
+            "faces"
+          ],
+          "first_failure": {
+            "label": "calculator",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 16,
+            "min": 9,
+            "median": 25,
+            "max": 82
+          }
+        }
+      ],
+      "same_result": true,
+      "median_launch_ms_min": 25,
+      "median_launch_ms_max": 27,
+      "launch_ms_by_app": {
+        "terminal cold": [
+          81,
+          82,
+          82
+        ],
+        "terminal warm": [
+          80,
+          81,
+          80
+        ],
+        "game_of_life cold": [
+          20,
+          20,
+          20
+        ],
+        "game_of_life warm": [
+          19,
+          19,
+          19
+        ],
+        "hello cold": [
+          21,
+          20,
+          20
+        ],
+        "hello warm": [
+          20,
+          20,
+          21
+        ],
+        "read_me cold": [
+          34,
+          34,
+          34
+        ],
+        "read_me warm": [
+          33,
+          34,
+          34
+        ],
+        "flashlight cold": [
+          10,
+          10,
+          9
+        ],
+        "flashlight warm": [
+          9,
+          10,
+          10
+        ],
+        "haiku cold": [
+          35,
+          34,
+          35
+        ],
+        "haiku warm": [
+          34,
+          35,
+          35
+        ],
+        "sports cold": [
+          24,
+          23,
+          23
+        ],
+        "sports warm": [
+          24,
+          23,
+          23
+        ],
+        "faces cold": [
+          38,
+          38,
+          38
+        ],
+        "faces warm": [
+          38,
+          39,
+          37
+        ],
+        "resistor_clock cold": [
+          17,
+          19,
+          16
+        ],
+        "resistor_clock warm": [
+          16,
+          17,
+          16
+        ],
+        "dual_clock cold": [
+          25,
+          27,
+          25
+        ],
+        "dual_clock warm": [
+          25,
+          27,
+          30
+        ],
+        "phone_finder cold": [
+          30,
+          33,
+          31
+        ],
+        "phone_finder warm": [
+          30,
+          33,
+          30
+        ],
+        "chrono cold": [
+          18,
+          19,
+          17
+        ],
+        "chrono warm": [
+          17,
+          18,
+          17
+        ],
+        "clock cold": [
+          27,
+          29,
+          27
+        ],
+        "clock warm": [
+          27,
+          29,
+          27
+        ],
+        "fibonacci_clock cold": [
+          23,
+          24,
+          23
+        ],
+        "fibonacci_clock warm": [
+          22,
+          23,
+          23
+        ],
+        "template cold": [
+          17,
+          17,
+          17
+        ],
+        "template warm": [
+          17,
+          16,
+          17
+        ],
+        "beacon cold": [
+          51,
+          51,
+          51
+        ],
+        "beacon warm": [
+          52,
+          53,
+          51
+        ]
+      }
+    },
+    "uploaded": {
+      "runs": [
+        {
+          "enabled": 8,
+          "usable": 8,
+          "not_restored": [],
+          "first_failure": {
+            "label": "template",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 8,
+            "min": 9,
+            "median": 20,
+            "max": 81
+          }
+        },
+        {
+          "enabled": 8,
+          "usable": 8,
+          "not_restored": [],
+          "first_failure": {
+            "label": "template",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 8,
+            "min": 10,
+            "median": 21,
+            "max": 81
+          }
+        },
+        {
+          "enabled": 8,
+          "usable": 8,
+          "not_restored": [],
+          "first_failure": {
+            "label": "template",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 8,
+            "min": 9,
+            "median": 20,
+            "max": 81
+          }
+        }
+      ],
+      "same_result": true,
+      "median_launch_ms_min": 20,
+      "median_launch_ms_max": 21,
+      "launch_ms_by_app": {
+        "terminal cold": [
+          81,
+          81,
+          81
+        ],
+        "terminal warm": [
+          81,
+          80,
+          79
+        ],
+        "game_of_life cold": [
+          19,
+          20,
+          19
+        ],
+        "game_of_life warm": [
+          19,
+          19,
+          19
+        ],
+        "read_me cold": [
+          33,
+          34,
+          33
+        ],
+        "read_me warm": [
+          33,
+          34,
+          34
+        ],
+        "hello cold": [
+          20,
+          21,
+          20
+        ],
+        "hello warm": [
+          20,
+          20,
+          20
+        ],
+        "haiku cold": [
+          34,
+          35,
+          35
+        ],
+        "haiku warm": [
+          34,
+          35,
+          34
+        ],
+        "flashlight cold": [
+          9,
+          10,
+          9
+        ],
+        "flashlight warm": [
+          9,
+          10,
+          9
+        ],
+        "resistor_clock cold": [
+          16,
+          16,
+          16
+        ],
+        "resistor_clock warm": [
+          16,
+          16,
+          16
+        ],
+        "chrono cold": [
+          18,
+          17,
+          18
+        ],
+        "chrono warm": [
+          17,
+          17,
+          17
+        ]
+      }
+    }
+  },
+  "capacity_inferred": [],
+  "installed_only": {
+    "with_uploads": {
+      "free": 12304,
+      "largest": 10208
+    },
+    "without_uploads": {
+      "free": 12304,
+      "largest": 10208
+    },
+    "cost_bytes": 0
+  },
+  "load_cost_control": {
+    "spec": "apps.control.ControlApp",
+    "stage": "loadcost:control",
+    "status": "ok",
+    "form": "control",
+    "app": "control",
+    "launch_exception": null,
+    "origin_via": "__globals__",
+    "mpy_bytes": null,
+    "free_before": 15856,
+    "free_after_launch": 15856,
+    "origin_file": "loadcost.py",
+    "delta_register": 0,
+    "free_after_register": 15856,
+    "t_ms": 0,
+    "label": "loadcost:control",
+    "delta_launch": 0
+  },
+  "reboot": {
+    "launched": 4,
+    "failed": []
+  },
+  "probe_overhead": {
+    "stages_compared": 16,
+    "wall_ms_instrumented_minus_control": 13,
+    "free_bytes_instrumented_minus_control": 256
+  },
+  "repeat_variance": {
+    "n": 3,
+    "free_min": 12400,
+    "free_max": 12400,
+    "free_spread": 0,
+    "largest_min": 10304,
+    "largest_max": 10304
+  },
+  "n_repeats": 3,
+  "missing_boot_stages": [],
+  "scope": "32-bit unix MicroPython under hardware stand-ins; driver/graphics stages unavailable or simulated, not measured. Launch ms is Rosetta/Docker-relative."
+}

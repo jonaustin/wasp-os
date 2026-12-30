@@ -1,0 +1,110 @@
+{"text": "heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; enable/launch/exit/disable + repeated cycles, reference inspection.", "kind": "note", "t_ms": 340141651, "label": "lifecycle"}
+mem: total=7498, current=3428, peak=3750
+stack: 1792 out of 40000
+GC: total: 41536, used: 2560, free: 38976
+ No. of 1-blocks: 50, 2-blocks: 16, max blk sz: 12, max free sz: 2370
+{"low": null, "t_ms": 340141654, "status": "ok", "label": "lifecycle", "free": 38976, "stage": "interpreter", "delta": null}
+mem: total=25205, current=14291, peak=14355
+stack: 1792 out of 40000
+GC: total: 41536, used: 12336, free: 29200
+ No. of 1-blocks: 256, 2-blocks: 62, max blk sz: 30, max free sz: 1699
+{"t_ms": 340141656, "low": null, "status": "ok", "label": "lifecycle", "free": 29200, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=42075, current=24237, peak=24397
+stack: 1792 out of 40000
+GC: total: 41536, used: 21552, free: 19984
+ No. of 1-blocks: 481, 2-blocks: 86, max blk sz: 30, max free sz: 1159
+{"low": null, "t_ms": 340141659, "status": "ok", "label": "lifecycle", "free": 19984, "stage": "manager", "delta": 9216}
+mem: total=85362, current=37280, peak=38268
+stack: 1792 out of 40000
+GC: total: 41536, used: 29504, free: 12032
+ No. of 1-blocks: 696, 2-blocks: 107, max blk sz: 30, max free sz: 712
+{"low": null, "t_ms": 340141668, "status": "ok", "label": "lifecycle", "free": 12032, "stage": "registered_defaults", "delta": 7952}
+mem: total=92987, current=39418, peak=40418
+stack: 1792 out of 40000
+GC: total: 41536, used: 29936, free: 11600
+ No. of 1-blocks: 703, 2-blocks: 106, max blk sz: 30, max free sz: 653
+{"low": null, "t_ms": 340141670, "status": "ok", "label": "lifecycle", "free": 11600, "stage": "restored_settings", "delta": 432}
+mem: total=109413, current=53040, peak=53292
+stack: 1792 out of 40000
+GC: total: 41536, used: 29696, free: 11840
+ No. of 1-blocks: 695, 2-blocks: 104, max blk sz: 30, max free sz: 623
+{"low": 16, "t_ms": 340141699, "status": "ok", "label": "lifecycle", "free": 11840, "stage": "first_face_draw", "delta": -240}
+mem: total=117621, current=56681, peak=57333
+stack: 1680 out of 40000
+GC: total: 41536, used: 31632, free: 9904
+ No. of 1-blocks: 714, 2-blocks: 108, max blk sz: 30, max free sz: 517
+{"t_ms": 340141702, "stage": "lifecycle:terminal:first:enable", "delta": 1936, "form": "uploaded", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "spec": "apps.terminal.TerminalApp", "free": 9904, "app": "terminal", "module": "terminal"}
+mem: total=118125, current=56953, peak=57333
+stack: 1680 out of 40000
+GC: total: 41536, used: 31664, free: 9872
+ No. of 1-blocks: 716, 2-blocks: 108, max blk sz: 30, max free sz: 534
+{"fallback_loaded": true, "status": "ok", "t_ms": 340141702, "expected_top": "terminal", "delta": 32, "label": "lifecycle", "low": null, "free": 9872, "app": "terminal", "attempt": "first", "class_module": "terminal", "form": "uploaded", "stage": "lifecycle:terminal:first:origin"}
+mem: total=200617, current=135941, peak=136125
+stack: 1680 out of 40000
+GC: total: 41536, used: 32256, free: 9280
+ No. of 1-blocks: 725, 2-blocks: 117, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:first:launch", "delta": 592, "label": "lifecycle", "form": "uploaded", "attempt": "first", "t_ms": 340141783, "low": 0, "status": "ok", "free": 9280}
+mem: total=217391, current=149743, peak=149933
+stack: 1680 out of 40000
+GC: total: 41536, used: 32256, free: 9280
+ No. of 1-blocks: 725, 2-blocks: 117, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:first:exit", "delta": 0, "label": "lifecycle", "form": "uploaded", "attempt": "first", "t_ms": 340141813, "low": null, "status": "ok", "free": 9280}
+{"text": "references after terminal:first (uploaded)", "t_ms": 340141814, "kind": "note", "alarms_total": 2, "module": "terminal", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": null, "in_ring": false, "form": "uploaded", "phase": "terminal:first"}
+mem: total=219337, current=150689, peak=150764
+stack: 1680 out of 40000
+GC: total: 41536, used: 30224, free: 11312
+ No. of 1-blocks: 698, 2-blocks: 105, max blk sz: 30, max free sz: 279
+{"t_ms": 340141814, "stage": "lifecycle:terminal:first:disable", "delta": -2032, "form": "uploaded", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "terminal", "free": 11312, "removed": true}
+mem: total=227450, current=154035, peak=154663
+stack: 1680 out of 40000
+GC: total: 41536, used: 31840, free: 9696
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 279
+{"t_ms": 340141816, "stage": "lifecycle:terminal:cycle2:enable", "delta": 1616, "form": "uploaded", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "spec": "apps.terminal.TerminalApp", "free": 9696, "app": "terminal", "module": "terminal"}
+mem: total=227962, current=154331, peak=154663
+stack: 1680 out of 40000
+GC: total: 41536, used: 31840, free: 9696
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 279
+{"fallback_loaded": true, "status": "ok", "t_ms": 340141816, "expected_top": "terminal", "delta": 0, "label": "lifecycle", "low": null, "free": 9696, "app": "terminal", "attempt": "cycle2", "class_module": "terminal", "form": "uploaded", "stage": "lifecycle:terminal:cycle2:origin"}
+mem: total=310332, current=233197, peak=233357
+stack: 1680 out of 40000
+GC: total: 41536, used: 32304, free: 9232
+ No. of 1-blocks: 727, 2-blocks: 116, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:cycle2:launch", "delta": 464, "label": "lifecycle", "form": "uploaded", "attempt": "cycle2", "t_ms": 340141897, "low": 0, "status": "ok", "free": 9232}
+mem: total=327114, current=247023, peak=247189
+stack: 1680 out of 40000
+GC: total: 41536, used: 32288, free: 9248
+ No. of 1-blocks: 727, 2-blocks: 117, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:cycle2:exit", "delta": -16, "label": "lifecycle", "form": "uploaded", "attempt": "cycle2", "t_ms": 340141927, "low": null, "status": "ok", "free": 9248}
+{"text": "references after terminal:cycle2 (uploaded)", "t_ms": 340141927, "kind": "note", "alarms_total": 2, "module": "terminal", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": null, "in_ring": false, "form": "uploaded", "phase": "terminal:cycle2"}
+mem: total=329078, current=248019, peak=248070
+stack: 1680 out of 40000
+GC: total: 41536, used: 30256, free: 11280
+ No. of 1-blocks: 700, 2-blocks: 105, max blk sz: 30, max free sz: 336
+{"t_ms": 340141928, "stage": "lifecycle:terminal:cycle2:disable", "delta": -2032, "form": "uploaded", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "app": "terminal", "free": 11280, "removed": true}
+mem: total=337191, current=251365, peak=251993
+stack: 1680 out of 40000
+GC: total: 41536, used: 31840, free: 9696
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 279
+{"t_ms": 340141929, "stage": "lifecycle:terminal:cycle3:enable", "delta": 1584, "form": "uploaded", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "spec": "apps.terminal.TerminalApp", "free": 9696, "app": "terminal", "module": "terminal"}
+mem: total=337703, current=251661, peak=251993
+stack: 1680 out of 40000
+GC: total: 41536, used: 31840, free: 9696
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 279
+{"fallback_loaded": true, "status": "ok", "t_ms": 340141929, "expected_top": "terminal", "delta": 0, "label": "lifecycle", "low": null, "free": 9696, "app": "terminal", "attempt": "cycle3", "class_module": "terminal", "form": "uploaded", "stage": "lifecycle:terminal:cycle3:origin"}
+mem: total=419397, current=329867, peak=330027
+stack: 1680 out of 40000
+GC: total: 41536, used: 32304, free: 9232
+ No. of 1-blocks: 727, 2-blocks: 116, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:cycle3:launch", "delta": 464, "label": "lifecycle", "form": "uploaded", "attempt": "cycle3", "t_ms": 340142010, "low": 32, "status": "ok", "free": 9232}
+mem: total=436283, current=343709, peak=343875
+stack: 1680 out of 40000
+GC: total: 41536, used: 32288, free: 9248
+ No. of 1-blocks: 727, 2-blocks: 117, max blk sz: 30, max free sz: 279
+{"app": "terminal", "stage": "lifecycle:terminal:cycle3:exit", "delta": -16, "label": "lifecycle", "form": "uploaded", "attempt": "cycle3", "t_ms": 340142040, "low": null, "status": "ok", "free": 9248}
+{"text": "references after terminal:cycle3 (uploaded)", "t_ms": 340142040, "kind": "note", "alarms_total": 2, "module": "terminal", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": null, "in_ring": false, "form": "uploaded", "phase": "terminal:cycle3"}
+mem: total=438247, current=344705, peak=344756
+stack: 1680 out of 40000
+GC: total: 41536, used: 30256, free: 11280
+ No. of 1-blocks: 700, 2-blocks: 105, max blk sz: 30, max free sz: 279
+{"t_ms": 340142040, "stage": "lifecycle:terminal:cycle3:disable", "delta": -2032, "form": "uploaded", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "app": "terminal", "free": 11280, "removed": true}
+{"cycles_completed": 3, "form": "uploaded", "text": "retention proxy terminal uploaded: free before enable 11648 B, after 3 of 3 cycles 11344 B; retained 304 B (heap did not return; inspect the references above)", "label": "lifecycle", "free_after": 11344, "free_before": 11648, "t_ms": 340142041, "retention_proxy": true, "app": "terminal", "kind": "note"}

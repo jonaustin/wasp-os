@@ -1,0 +1,47 @@
+{"text": "heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; enable/launch/exit/disable + repeated cycles, reference inspection.", "kind": "note", "t_ms": 340140595, "label": "lifecycle"}
+mem: total=7482, current=3412, peak=3734
+stack: 1792 out of 40000
+GC: total: 41536, used: 2544, free: 38992
+ No. of 1-blocks: 51, 2-blocks: 15, max blk sz: 12, max free sz: 2371
+{"low": null, "t_ms": 340140599, "status": "ok", "label": "lifecycle", "free": 38992, "stage": "interpreter", "delta": null}
+mem: total=25189, current=14275, peak=14339
+stack: 1792 out of 40000
+GC: total: 41536, used: 12320, free: 29216
+ No. of 1-blocks: 257, 2-blocks: 61, max blk sz: 30, max free sz: 1700
+{"t_ms": 340140601, "low": null, "status": "ok", "label": "lifecycle", "free": 29216, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=42059, current=24221, peak=24381
+stack: 1792 out of 40000
+GC: total: 41536, used: 21536, free: 20000
+ No. of 1-blocks: 482, 2-blocks: 85, max blk sz: 30, max free sz: 1160
+{"low": null, "t_ms": 340140604, "status": "ok", "label": "lifecycle", "free": 20000, "stage": "manager", "delta": 9216}
+mem: total=85346, current=37264, peak=38252
+stack: 1792 out of 40000
+GC: total: 41536, used: 29488, free: 12048
+ No. of 1-blocks: 697, 2-blocks: 106, max blk sz: 30, max free sz: 713
+{"low": null, "t_ms": 340140614, "status": "ok", "label": "lifecycle", "free": 12048, "stage": "registered_defaults", "delta": 7952}
+mem: total=92971, current=39402, peak=40402
+stack: 1792 out of 40000
+GC: total: 41536, used: 29920, free: 11616
+ No. of 1-blocks: 704, 2-blocks: 105, max blk sz: 30, max free sz: 654
+{"low": null, "t_ms": 340140616, "status": "ok", "label": "lifecycle", "free": 11616, "stage": "restored_settings", "delta": 432}
+mem: total=109397, current=53024, peak=53276
+stack: 1792 out of 40000
+GC: total: 41536, used: 29680, free: 11856
+ No. of 1-blocks: 696, 2-blocks: 103, max blk sz: 30, max free sz: 624
+{"low": 0, "t_ms": 340140646, "status": "ok", "label": "lifecycle", "free": 11856, "stage": "first_face_draw", "delta": -240}
+mem: total=124663, current=66150, peak=66418
+stack: 1680 out of 40000
+GC: total: 41536, used: 29856, free: 11680
+ No. of 1-blocks: 697, 2-blocks: 104, max blk sz: 30, max free sz: 373
+{"t_ms": 340140674, "low": 0, "status": "ok", "label": "lifecycle", "free": 11680, "stage": "lifecycle:face_switch:to", "delta": 176, "face_switch": "to"}
+mem: total=141343, current=79954, peak=80206
+stack: 1680 out of 40000
+GC: total: 41536, used: 29856, free: 11680
+ No. of 1-blocks: 697, 2-blocks: 104, max blk sz: 30, max free sz: 624
+{"t_ms": 340140704, "low": null, "status": "ok", "label": "lifecycle", "free": 11680, "stage": "lifecycle:face_switch:back", "delta": 0, "face_switch": "back"}
+mem: total=312618, current=228617, peak=228845
+stack: 1680 out of 40000
+GC: total: 41536, used: 31600, free: 9936
+ No. of 1-blocks: 738, 2-blocks: 116, max blk sz: 30, max free sz: 373
+{"t_ms": 340140929, "stage": "lifecycle:shared_import", "delta": 1744, "low": null, "shared_survives_disable": true, "status": "ok", "both_launch": true, "label": "lifecycle", "second_launches_after": true, "shared_loaded": true, "free": 9936, "shared_module": "fonts"}
+{"text": "shared import verified: fonts loaded=True both_launch=True survives_disable=True second_launches=True", "kind": "note", "t_ms": 340140929, "label": "lifecycle"}

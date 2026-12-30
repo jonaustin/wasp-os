@@ -1,0 +1,8 @@
+Set         Enabled Usable First failure                               Launch ms
+--------------------------------------------------------------------------------
+frozen           16     15 calculator (MemoryError) [29 left]              25-27
+uploaded          8      8 template (MemoryError) [39 left]                20-21
+frozen: 3 runs, same result
+uploaded: 3 runs, same result
+Fixed test set: compare runs only, not a limit for a watch. Usable: also
+relaunched, and again after a restart.
