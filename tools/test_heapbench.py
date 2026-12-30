@@ -1,0 +1,551 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""Tests for tools/heapbench, the opt-in 32-bit heap profiler.
+
+Host-side only by default. Synthetic records exercise the profiler's parsing,
+signed retained deltas, fragmentation reporting (equal free / different largest
+run), incomplete-trace handling, capacity failure counting, probe-overhead
+bounding and the two 80-column views, plus bench._infer_limit's pool-gap
+backstop and a static scan proving a normal build never references heapbench.
+
+The one integration test runs the real 32-bit unix MicroPython under the
+hardware stand-ins; it is skipped unless the target build, the generated
+fixture and docker are all present (the same way test_apps_sim.py skips
+without the repository virtualenv), so CI without a build stays green.
+"""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parent
+REPO = TOOLS.parent
+HEAPBENCH = TOOLS / 'heapbench'
+
+sys.path.insert(0, str(HEAPBENCH))
+import profiler  # noqa: E402  (path set above)
+import bench     # noqa: E402
+
+
+# --------------------------------------------------------------------------
+# Record builders
+# --------------------------------------------------------------------------
+def _rec(stage, free, largest=None, low=None, delta=None, status='ok', **extra):
+    """A checkpoint record like the target's tracer emits."""
+    r = {'stage': stage, 'free': free, 'largest': largest, 'low': low,
+         'delta': delta, 'status': status, 't_ms': 0, 'label': 'test'}
+    r.update(extra)
+    return r
+
+
+def _app_rec(app, form, attempt, status, **extra):
+    """A per-candidate capacity row (register / cold / warm / not-attempted)."""
+    r = {'stage': 'app:{}:{}'.format(app, attempt), 'app': app, 'form': form,
+         'attempt': attempt, 'status': status, 't_ms': 0, 'label': 'workload:t'}
+    r.update(extra)
+    return r
+
+
+def _limit_rec(form, **extra):
+    r = {'stage': 'capacity:limit', 'status': 'failed', 'form': form,
+         't_ms': 0, 'label': 'workload:t'}
+    r.update(extra)
+    return r
+
+
+# Stage-view column slices (NAME_W=32 DELTA_W=11 FREE_W=12 LARGEST_W=13 LOW_W=12)
+_NAME = slice(0, 32)
+_DELTA = slice(32, 43)
+_FREE = slice(43, 55)
+_LARGEST = slice(55, 68)
+_LOW = slice(68, 80)
+
+
+# --------------------------------------------------------------------------
+# Signed retained deltas
+# --------------------------------------------------------------------------
+def test_delta_positive_is_retention_negative_is_release():
+    recs = [
+        _rec('interpreter', 40000, delta=None),
+        # free fell 40000 -> 30000: the stage retained 10000 bytes
+        _rec('graphics_fonts', 30000, delta=10000),
+        # free rose 30000 -> 35000: the stage released 5000 bytes
+        _rec('manager', 35000, delta=-5000),
+        # unchanged
+        _rec('registered_defaults', 35000, delta=0),
+    ]
+    text, _ = profiler.render_stage_view(recs)
+    lines = {l[_NAME].strip(): l for l in text.splitlines()}
+    assert lines['graphics_fonts'][_DELTA].strip() == '+10000'
+    assert lines['manager'][_DELTA].strip() == '-5000'
+    assert lines['registered_defaults'][_DELTA].strip() == '0'
+    # The first checkpoint has no predecessor, so no delta: n/a, not 0.
+    assert lines['interpreter'][_DELTA].strip() == 'n/a'
+
+
+def test_fmt_delta_signs_and_units():
+    assert profiler._fmt_delta(100, 11).strip() == '+100'
+    assert profiler._fmt_delta(-100, 11).strip() == '-100'
+    assert profiler._fmt_delta(0, 11).strip() == '0'
+    assert profiler._fmt_delta(None, 11).strip() == 'n/a'
+
+
+# --------------------------------------------------------------------------
+# Fragmentation: equal free totals, different largest contiguous run
+# --------------------------------------------------------------------------
+def test_equal_free_different_largest_run_renders_differently():
+    # graphics_fonts and manager both end at 8192 free bytes, but one is
+    # heavily fragmented (largest run 512) and one is not (largest run 20480).
+    # The report must keep them distinct: a large allocation succeeds on the
+    # second and fails on the first despite the identical free total.
+    recs = [
+        _rec('interpreter', 40000, largest=38000, delta=None),
+        _rec('graphics_fonts', 8192, largest=512, delta=31808),
+        _rec('manager', 8192, largest=20480, delta=0),
+    ]
+    text, _ = profiler.render_stage_view(recs)
+    lines = {l[_NAME].strip(): l for l in text.splitlines()}
+    gf, mg = lines['graphics_fonts'], lines['manager']
+    # Equal free totals ...
+    assert gf[_FREE].strip() == '8192'
+    assert mg[_FREE].strip() == '8192'
+    # ... but the largest-free-run column differs, so the rows differ.
+    assert gf[_LARGEST].strip() == '512'
+    assert mg[_LARGEST].strip() == '20480'
+    assert gf != mg
+
+
+# --------------------------------------------------------------------------
+# Incomplete traces: missing checkpoints render n/a rows, flagged, no crash
+# --------------------------------------------------------------------------
+def test_incomplete_trace_flags_missing_stages():
+    # Only two of the seven boot stages are present.
+    recs = [
+        _rec('interpreter', 40000, delta=None),
+        _rec('manager', 20000, delta=20000),
+    ]
+    text, missing = profiler.render_stage_view(recs)
+    # The absent stages are reported, not silently dropped.
+    for stage in ('drivers', 'graphics_fonts', 'registered_defaults',
+                  'restored_settings', 'first_face_draw'):
+        assert stage in missing
+
+    # Each missing stage renders an n/a row carrying a '!' flag. The flag is
+    # part of the row name, so match on the stage-name prefix.
+    def row_for(stage):
+        return next(l for l in text.splitlines()
+                    if l[_NAME].strip().startswith(stage))
+    for stage in ('drivers', 'graphics_fonts', 'first_face_draw'):
+        line = row_for(stage)
+        assert '!' in line[_NAME]
+        assert line[_DELTA].strip() == 'n/a'
+        assert line[_FREE].strip() == 'n/a'
+        assert line[_LARGEST].strip() == 'n/a'
+        assert line[_LOW].strip() == 'n/a'
+    # A present stage still renders its real values, unflagged.
+    interp = row_for('interpreter')
+    assert interp[_FREE].strip() == '40000'
+    assert '!' not in interp[_NAME]
+
+
+def test_malformed_trace_line_is_kept_not_dropped():
+    text = ('{"stage": "interpreter", "free": 40000, "delta": null}\n'
+            'this is not json\n')
+    recs = profiler.parse_trace(text)
+    assert len(recs) == 2
+    assert recs[0]['stage'] == 'interpreter'
+    assert '_parse_error' in recs[1]
+    # Rendering a corrupt trace does not crash.
+    out, missing = profiler.render_stage_view(recs)
+    assert isinstance(out, str)
+
+
+# --------------------------------------------------------------------------
+# Capacity failure counting
+# --------------------------------------------------------------------------
+def test_register_failure_counts_as_failed_not_enabled():
+    recs = [
+        _app_rec('alarm', 'frozen', 'register', 'failed',
+                 exception='MemoryError'),
+    ]
+    sets = profiler.compute_capacity(recs)
+    s = sets['frozen']
+    assert s['enabled'] == 0      # a register failure never enabled anything
+    assert s['usable'] == 0
+    assert s['failed'] == 1
+    assert s['first_failure']['label'] == 'alarm'
+    assert s['first_failure']['exception'] == 'MemoryError'
+    assert s['exhausted'] is True
+
+
+def test_cold_failure_counts_enabled_and_failed():
+    # A cold row exists => register succeeded => the app is *enabled*; a failed
+    # cold row is also a *failed* launch. Both counters move; usable does not.
+    recs = [
+        _app_rec('clock', 'frozen', 'cold', 'ok', launch_ms=10),
+        _app_rec('calc', 'frozen', 'cold', 'failed', exception='MemoryError'),
+    ]
+    sets = profiler.compute_capacity(recs)
+    s = sets['frozen']
+    assert s['enabled'] == 2
+    assert s['usable'] == 1       # only the ok cold row launched
+    assert s['failed'] == 1
+    assert s['first_failure']['label'] == 'calc'
+
+
+def test_non_memoryerror_failure_is_not_the_capacity_limit():
+    # An OSError (a stand-in gap, e.g. an app reading a missing file) is
+    # recorded but is not the heap capacity limit.
+    recs = [
+        _app_rec('haiku', 'uploaded', 'register', 'failed', exception='OSError'),
+        _app_rec('clock', 'uploaded', 'cold', 'ok', launch_ms=8),
+        _app_rec('calc', 'uploaded', 'register', 'failed',
+                 exception='MemoryError'),
+    ]
+    sets = profiler.compute_capacity(recs)
+    s = sets['uploaded']
+    assert s['failed'] == 2
+    # first_failure is the MemoryError, not the earlier OSError.
+    assert s['first_failure']['label'] == 'calc'
+    assert s['first_failure']['exception'] == 'MemoryError'
+
+
+def test_not_attempted_rows_are_counted():
+    recs = [
+        _app_rec('a', 'frozen', 'cold', 'ok', launch_ms=5),
+        _app_rec('b', 'frozen', 'register', 'failed', exception='MemoryError'),
+        _app_rec('c', 'frozen', 'not-attempted', 'not-attempted'),
+        _app_rec('d', 'frozen', 'not-attempted', 'not-attempted'),
+    ]
+    sets = profiler.compute_capacity(recs)
+    s = sets['frozen']
+    assert s['enabled'] == 1
+    assert s['not_attempted'] == 2
+
+
+# --------------------------------------------------------------------------
+# bench._infer_limit: the host-side pool-gap backstop
+# --------------------------------------------------------------------------
+def test_infer_limit_detects_a_truncated_trace():
+    # The trace stops after three candidates; the pool has five. The first
+    # unrecorded candidate is the inferred limit, marked inferred.
+    records = [
+        _app_rec('a', 'uploaded', 'cold', 'ok', launch_ms=5),
+        _app_rec('b', 'uploaded', 'cold', 'ok', launch_ms=5),
+        _app_rec('c', 'uploaded', 'cold', 'ok', launch_ms=5),
+    ]
+    fixed, inferred = bench._infer_limit(records, ['a', 'b', 'c', 'd', 'e'],
+                                         'uploaded')
+    assert inferred is True
+    lim = fixed[-1]
+    assert lim['stage'] == 'capacity:limit'
+    assert lim['first_failure'] == 'd'      # first pool entry with no row
+    assert lim['inferred'] is True
+    assert lim['enabled'] == 3
+    assert lim['usable'] == 3
+    assert lim['remaining'] == 2            # d and e were never recorded
+    assert len(fixed) == len(records) + 1
+
+
+def test_infer_limit_leaves_a_complete_trace_alone():
+    records = [
+        _app_rec('a', 'frozen', 'cold', 'ok'),
+        _app_rec('b', 'frozen', 'cold', 'ok'),
+        _app_rec('c', 'frozen', 'cold', 'ok'),
+    ]
+    fixed, inferred = bench._infer_limit(records, ['a', 'b', 'c'], 'frozen')
+    assert inferred is False
+    assert fixed == records
+
+
+def test_infer_limit_defers_to_a_target_recorded_limit():
+    records = [
+        _app_rec('a', 'frozen', 'cold', 'ok'),
+        _limit_rec('frozen', first_failure='b', exception='MemoryError',
+                   reserve_at='b', enabled=1, usable=1, remaining=1),
+    ]
+    fixed, inferred = bench._infer_limit(records, ['a', 'b', 'c'], 'frozen')
+    assert inferred is False
+    assert fixed == records
+
+
+def test_infer_limit_does_not_invent_a_limit_when_target_completed():
+    # A summary record means the target ran to completion; a mid-pool gap there
+    # is a lost row, not the capacity limit, so nothing is inferred.
+    records = [
+        _app_rec('a', 'frozen', 'cold', 'ok'),
+        _app_rec('c', 'frozen', 'cold', 'ok'),   # 'b' row lost
+        {'kind': 'note', 'text': 'summary', 'summary': {'enabled': 2},
+         't_ms': 0, 'label': 'w'},
+    ]
+    fixed, inferred = bench._infer_limit(records, ['a', 'b', 'c'], 'frozen')
+    assert inferred is False
+    assert fixed == records
+
+
+# --------------------------------------------------------------------------
+# Probe overhead bound
+# --------------------------------------------------------------------------
+def test_probe_overhead_reports_wall_and_free_delta():
+    control = [
+        {'stage': 'interpreter', 't_ms': 0, 'free': 40000},
+        {'stage': 'graphics_fonts', 't_ms': 100, 'free': 30000},
+        {'stage': 'manager', 't_ms': 300, 'free': 20000},
+    ]
+    instrumented = [
+        {'stage': 'interpreter', 't_ms': 0, 'free': 40000},
+        {'stage': 'graphics_fonts', 't_ms': 180, 'free': 30000},
+        {'stage': 'manager', 't_ms': 420, 'free': 20000},
+    ]
+    r = profiler.probe_overhead(control, instrumented)
+    assert r['stages_compared'] == 2
+    # The largest-run probe costs wall time (80ms on graphics_fonts, 40ms on
+    # manager) but no free bytes.
+    assert r['wall_ms_instrumented_minus_control'] == 120
+    assert r['free_bytes_instrumented_minus_control'] == 0
+
+
+def test_probe_overhead_below_noise_is_not_inflated():
+    # Identical runs: the reported overhead is exactly zero, so no difference
+    # below measurement noise is ever claimed.
+    recs = [
+        {'stage': 'interpreter', 't_ms': 0, 'free': 40000},
+        {'stage': 'manager', 't_ms': 100, 'free': 20000},
+    ]
+    r = profiler.probe_overhead(recs, list(recs))
+    assert r['wall_ms_instrumented_minus_control'] == 0
+    assert r['free_bytes_instrumented_minus_control'] == 0
+
+
+# --------------------------------------------------------------------------
+# Rendered views: exact 80-column layout, right-aligned counts
+# --------------------------------------------------------------------------
+def test_stage_view_layout_and_width():
+    recs = [
+        _rec('interpreter', 39456, largest=37248, delta=None),
+        _rec('drivers', None, status='unavailable'),
+        _rec('graphics_fonts', 29760, largest=27152, delta=9696),
+        _rec('manager', 20672, largest=18880, delta=9088),
+        _rec('registered_defaults', 12528, largest=11911, delta=8144),
+        _rec('restored_settings', 11312, largest=9952, delta=1216),
+        _rec('first_face_draw', 11280, largest=9424, low=16, delta=32),
+    ]
+    text, missing = profiler.render_stage_view(recs)
+    lines = text.splitlines()
+    assert missing == []
+    # Every line fits 80 columns exactly.
+    assert all(len(l) <= 80 for l in lines)
+    header = lines[0]
+    assert header.startswith('Stage / app')
+    for col in ('Delta B', 'Free B', 'Largest B', 'Low B'):
+        assert col in header
+    # Byte counts are right-aligned: the graphics_fonts row's value columns sit
+    # at the right edge of their widths.
+    gf = next(l for l in lines if l[_NAME].strip().startswith('graphics_fonts'))
+    assert gf[_LARGEST].strip() == '27152'
+    assert gf[_FREE].strip() == '29760'
+    assert gf[_DELTA].strip() == '+9696'
+
+
+def test_capacity_view_layout_and_width():
+    recs = [
+        _app_rec('alarm', 'frozen', 'cold', 'ok', launch_ms=12),
+        _app_rec('timer', 'frozen', 'cold', 'ok', launch_ms=15),
+        _app_rec('calc', 'frozen', 'register', 'failed',
+                 exception='MemoryError'),
+        _app_rec('heart', 'frozen', 'not-attempted', 'not-attempted'),
+        _app_rec('read_me', 'uploaded', 'cold', 'ok', launch_ms=9),
+        _app_rec('hello', 'uploaded', 'cold', 'ok', launch_ms=11),
+        _app_rec('flashlight', 'uploaded', 'register', 'failed',
+                 exception='MemoryError'),
+    ]
+    text, sets = profiler.render_capacity_view(recs)
+    lines = text.splitlines()
+    assert all(len(l) <= 80 for l in lines)
+    header = lines[0]
+    assert header.startswith('Set')
+    for col in ('Enabled', 'Usable', 'First failure', 'Launch ms'):
+        assert col in header
+    # Frozen sorts before uploaded; counts are present and right-aligned.
+    body = {l[:11].strip(): l for l in lines[2:]}
+    assert 'frozen' in body and 'uploaded' in body
+    assert body['frozen'][12:19].strip() == '2'    # Enabled
+    assert body['uploaded'][12:19].strip() == '2'  # Enabled
+    # The first failure names the app and the exception, with candidates left.
+    assert 'calc (MemoryError) [1 left]' in body['frozen']
+
+
+def test_capacity_view_reserve_limit_renders():
+    recs = [
+        _app_rec('a', 'uploaded', 'cold', 'ok', launch_ms=9),
+        _limit_rec('uploaded', first_failure=None, exception='HeapReserve',
+                   reserve_at='b', enabled=1, usable=1, remaining=3),
+    ]
+    text, sets = profiler.render_capacity_view(recs)
+    assert 'reserve@b' in text
+    assert sets['uploaded']['exhausted'] is True
+
+
+def test_capacity_view_empty_trace_does_not_crash():
+    text, sets = profiler.render_capacity_view([])
+    assert 'no capacity rows' in text
+    assert sets == {}
+
+
+# --------------------------------------------------------------------------
+# Load-cost table (the ARCHITECTURE guide view)
+# --------------------------------------------------------------------------
+def _lc(app, form, delta, mpy):
+    return {'stage': 'loadcost:' + form, 'status': 'ok', 'app': app,
+            'form': form, 'delta_register': delta, 'mpy_bytes': mpy}
+
+
+def test_render_loadcost_table():
+    recs = [
+        _lc('terminal', 'frozen', 624, None),
+        _lc('terminal', 'uploaded', 1776, 1716),
+        _lc('calculator', 'frozen', 464, None),
+        _lc('calculator', 'uploaded', 1904, 1746),
+        _lc('pixel_clock', 'frozen', 768, None),
+        _lc('pixel_clock', 'uploaded', 2736, 2407),
+    ]
+    text, by = bench._render_loadcost(recs)
+    lines = text.splitlines()
+    assert all(len(l) <= 80 for l in lines)
+    assert lines[0].startswith('Application')
+    for col in ('Frozen B', 'Uploaded B', '.mpy B'):
+        assert col in lines[0]
+    # One row per application; frozen and uploaded deltas both present.
+    rows = {l[:13].strip(): l for l in lines[2:]}
+    assert set(rows) == {'terminal', 'calculator', 'pixel_clock'}
+    term = rows['terminal']
+    assert '624' in term and '1776' in term and '1716' in term
+
+
+def test_render_loadcost_missing_form_is_na():
+    # Only a frozen record for terminal: the uploaded cell must read n/a, not
+    # be dropped or zero-filled.
+    recs = [_lc('terminal', 'frozen', 624, None)]
+    text, by = bench._render_loadcost(recs)
+    term = [l for l in text.splitlines()[2:] if l.startswith('terminal')][0]
+    assert '624' in term
+    assert 'n/a' in term
+
+
+# --------------------------------------------------------------------------
+# Normal-build isolation: nothing in the shipping tree references heapbench
+# --------------------------------------------------------------------------
+def test_normal_build_never_references_heapbench():
+    shipping = []
+    for sub in ('wasp', 'apps', 'watch_faces'):
+        root = REPO / sub
+        if root.exists():
+            shipping.extend(sorted(root.rglob('*.py')))
+    shipping.append(REPO / 'Makefile')
+    shipping.append(REPO / 'wasp.toml')
+    # Freeze manifests live under wasp/boards/ and are already covered by the
+    # wasp/ rglob above; this keeps the intent explicit.
+    offenders = []
+    for p in shipping:
+        if not p.exists() or not p.is_file():
+            continue
+        try:
+            text = p.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        if 'heapbench' in text:
+            offenders.append(str(p.relative_to(REPO)))
+    assert not offenders, (
+        'heapbench must stay opt-in; referenced in shipping tree: %s'
+        % ', '.join(offenders))
+
+
+def test_heapbench_lives_only_under_tools():
+    # The profiler is a tools/ concern: no heapbench module ships in the OS.
+    for sub in ('wasp', 'apps', 'watch_faces'):
+        root = REPO / sub
+        if root.exists():
+            assert not list(root.rglob('*heapbench*')), sub
+
+
+# --------------------------------------------------------------------------
+# Integration: the real 32-bit binary launches apps under the stand-ins.
+# Skipped unless the target build, fixture and docker are all present.
+# --------------------------------------------------------------------------
+def _current_out_dir():
+    cfg = REPO / 'build-heapbench' / 'src' / '.config-hash'
+    if cfg.exists():
+        h = cfg.read_text().strip()
+        if h:
+            return REPO / 'build-heapbench' / ('out-' + h)
+    outs = sorted((REPO / 'build-heapbench').glob('out-*'))
+    return outs[-1] if outs else None
+
+
+_OUT = _current_out_dir()
+_BIN = _OUT / 'micropython' if _OUT else None
+_FIXTURE = REPO / 'build-heapbench' / 'fixture'
+_INTEGRATION_READY = (
+    _BIN is not None and _BIN.exists()
+    and _FIXTURE.exists()
+    and shutil.which('docker') is not None
+)
+
+# Boot under the stand-ins, then enable + launch the two apps that exercise
+# the paths most likely to be stand-in gaps: the Terminal watch face and the
+# native (viper) Game of Life. A failure here is a heap failure, not a missing
+# stand-in, which is what lets the capacity numbers be read as heap limits.
+_INTEGRATION_PROBE = r'''
+import sys
+sys.path.insert(0, '.')
+import common
+common.setup_path()
+common.PROBE_LARGEST = False
+tr = common.Tracer(stream=sys.stderr)
+watch, m, face = common.boot_system(tr)
+for spec, name in (('apps.user.terminal.TerminalApp', 'terminal'),
+                   ('apps.user.game_of_life.GameOfLifeApp', 'life')):
+    before = set(id(a) for a in m.launcher_ring)
+    before.update(id(a) for a in m.quick_ring)
+    m.register(spec)
+    new = [a for a in m.launcher_ring if id(a) not in before]
+    assert new, 'register did not land ' + name
+    m.switch(new[0])   # foreground() runs; must not raise
+    m.switch(face)     # back to the face
+sys.stdout.write('INTEGRATION_OK\n')
+'''
+
+
+def _heap_limit():
+    hs = REPO / 'build-heapbench' / 'heap-size.txt'
+    if hs.exists():
+        for line in hs.read_text().splitlines():
+            if line.startswith('_heap_size='):
+                return int(line.split('=', 1)[1].split()[0])
+    return 42528
+
+
+@pytest.mark.skipif(not _INTEGRATION_READY,
+                    reason='heapbench 32-bit target build, fixture or docker '
+                           'not present; run tools/heapbench/bench.py first')
+def test_integration_32bit_launches_terminal_and_life():
+    probe = _FIXTURE / 'integration_probe.py'
+    probe.write_text(_INTEGRATION_PROBE)
+    mount = str(REPO / 'build-heapbench')
+    try:
+        result = subprocess.run(
+            ['docker', 'run', '--rm', '--platform', 'linux/amd64',
+             '-v', mount + ':/build',
+             '--user', '%d:%d' % (os.getuid(), os.getgid()),
+             '-e', 'HOME=/tmp', 'wasp-heapbench-target:latest',
+             'bash', '-c',
+             'cd /build/fixture && /build/%s/micropython -X heapsize=%d '
+             '/build/fixture/integration_probe.py'
+             % (_OUT.name, _heap_limit())],
+            capture_output=True, text=True, timeout=300)
+    finally:
+        probe.unlink(missing_ok=True)
+    assert result.returncode == 0, result.stderr
+    assert 'INTEGRATION_OK' in result.stdout

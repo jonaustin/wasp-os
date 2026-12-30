@@ -1,0 +1,720 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""heapbench host driver: reproduce the labelled 32-bit MicroPython baseline.
+
+Orchestrates the whole measurement on the host (CPython, stdlib only):
+
+1. derive the PineTime heap limit from the checked-in linker scripts;
+2. generate a deterministic fixture (the real ``configure_wasp_apps.py`` plus
+   every candidate app frozen as ``apps.user.*`` and uploaded as ``.mpy``, plus
+   generated filler apps);
+3. build the 32-bit target image (``build_target.sh``, cached by config hash);
+4. run the boot, lifecycle, capacity, reboot, installed-control and probe
+   overhead workloads in the target (each a fresh process == a reboot), with N
+   repeats for variance;
+5. render the two 80-column views and write raw + sanitized evidence and a
+   provenance record.
+
+Nothing here is referenced by a normal wasp-os build, the simulator, or any
+freeze manifest (see ``tools/test_heapbench.py`` for the isolation check).
+Requires Docker (linux/amd64) and the micropython submodule; see
+``docs/install.rst`` for requirements and limits.
+
+Usage::
+
+    tools/heapbench/bench.py [--repeats N] [--out DIR] [--keep] [--no-build]
+"""
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+BUILD = os.path.join(REPO, 'build-heapbench')
+FIXTURE = os.path.join(BUILD, 'fixture')
+IMAGE = 'wasp-heapbench-target:latest'
+TARGET_SCRIPTS = os.path.join(HERE, 'target')
+
+# Deterministic filler apps: enough that a set reaches its first failure with
+# candidates remaining, each of a recorded byte size so a later gain can be
+# resolved. Padding varies the retained heap cost deterministically.
+FILLER_COUNT = 12
+FILLER_PAD_BASE = 96
+FILLER_PAD_STEP = 96
+
+
+def _uid_gid():
+    return '%d:%d' % (os.getuid(), os.getgid())
+
+
+def _docker(args, check=True, **kw):
+    """Run a linux/amd64 container; raise with stderr on failure if check."""
+    cmd = ['docker', 'run', '--rm', '--platform', 'linux/amd64',
+           '-v', '%s:/build' % BUILD,
+           '--user', _uid_gid(), '-e', 'HOME=/tmp', '-e', 'TMPDIR=/tmp']
+    cmd += args
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, **kw)
+    if check and proc.returncode != 0:
+        sys.stderr.write(proc.stderr)
+        raise SystemExit('docker command failed (%d): %s'
+                         % (proc.returncode, ' '.join(args)))
+    return proc
+
+
+def _run_target(out_dir, script, args, extra_env=()):
+    """Run one heapbench target script in the 32-bit image; return the proc.
+
+    Each call is a fresh process, so a run starts from an empty heap -- the
+    emulator's model of a reboot with the same fixture flash. ``check=False``:
+    the caller decides whether a non-zero exit is fatal (a workload may exit
+    non-zero after writing a partial trace under heap pressure).
+    """
+    argv = ' '.join(_shell_quote(a) for a in args)
+    inner = ('cd /build/fixture && /build/%s/micropython -X heapsize=%s %s %s'
+             % (out_dir, _heap_size(), script, argv))
+    env_args = sum([['-e', e] for e in extra_env], [])
+    return _docker(env_args + [IMAGE, 'bash', '-c', inner], check=False)
+
+
+def _shell_quote(s):
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+# --------------------------------------------------------------------------
+# 1. Heap limit
+# --------------------------------------------------------------------------
+def derive_heap_size():
+    """Return the PineTime heap size in bytes, deriving it if needed.
+
+    ``derive_heap_size.sh`` writes ``build-heapbench/heap-size.txt`` from the
+    checked-in linker scripts (no Arm toolchain needed). Delete that file (or
+    run the script) to force a re-derivation after board-config changes.
+    """
+    out = os.path.join(BUILD, 'heap-size.txt')
+    if not os.path.exists(out):
+        subprocess.run(['bash', os.path.join(HERE, 'derive_heap_size.sh')],
+                       check=True)
+    size = None
+    for line in open(out):
+        if line.startswith('heap_size_bytes='):
+            size = int(line.split('=', 1)[1].strip())
+    if size is None:
+        raise SystemExit('derive_heap_size.sh produced no heap_size_bytes')
+    return size
+
+
+_HEAP_SIZE = None
+
+
+def _heap_size():
+    global _HEAP_SIZE
+    if _HEAP_SIZE is None:
+        _HEAP_SIZE = derive_heap_size()
+    return _HEAP_SIZE
+
+
+# --------------------------------------------------------------------------
+# 2. Fixture
+# --------------------------------------------------------------------------
+def _pascal(stem):
+    return ''.join(w[:1].upper() + w[1:] for w in stem.split('_')) + 'App'
+
+
+def enumerate_candidates():
+    """Every app/face in apps/ and watch_faces/, deterministically ordered.
+
+    Returns a list of dicts: name (file stem), kind ('app'/'face'), and the
+    source path relative to the repo. wasp.toml references a subset; the union
+    is the candidate pool, each available frozen and uploaded.
+    """
+    cands = []
+    seen = set()
+    for sub, kind in (('apps', 'app'), ('watch_faces', 'face')):
+        d = os.path.join(REPO, sub)
+        for name in sorted(os.listdir(d)):
+            if not name.endswith('.py') or name == '__init__.py':
+                continue
+            stem = name[:-3]
+            if stem in seen:
+                continue
+            seen.add(stem)
+            cands.append({'name': stem, 'kind': kind,
+                          'src': '%s/%s' % (sub, name),
+                          'src_size': os.path.getsize(
+                              os.path.join(REPO, sub, name))})
+    return cands
+
+
+def gen_fillers():
+    """Deterministic generated filler apps (labelled fixtures, not real apps).
+
+    Returns a list of dicts: name, kind='filler', src (fixture-relative), and
+    pad_bytes. Each is a minimal valid app whose retained heap cost scales with
+    a recorded padding string, so the capacity limit can be resolved to a byte
+    size and a later gain detected.
+    """
+    fillers = []
+    for i in range(FILLER_COUNT):
+        pad = FILLER_PAD_BASE + i * FILLER_PAD_STEP
+        name = 'filler%02d' % i
+        f = {'name': name, 'kind': 'filler', 'pad_bytes': pad}
+        f['src_size'] = len(_filler_source(f))
+        fillers.append(f)
+    return fillers
+
+
+def _filler_source(filler):
+    pad = 'x' * filler['pad_bytes']
+    return (
+        '# SPDX-License-Identifier: LGPL-3.0-or-later\n'
+        '# Generated heapbench filler app (deterministic fixture; not a real\n'
+        '# app). Padding below is a recorded-size retained constant.\n'
+        'import wasp\n'
+        '\n'
+        '\n'
+        'class %s():\n'
+        "    NAME = '%s'\n"
+        "    _PAD = '%s'\n"
+        '\n'
+        '    def foreground(self):\n'
+        '        pass\n'
+        '\n'
+        '    def background(self):\n'
+        '        pass\n'
+    ) % (_pascal(filler['name']), filler['name'].capitalize(), pad)
+
+
+def gen_fixture(candidates, fillers):
+    """(Re)create the fixture root from the repo + generated fillers."""
+    if os.path.exists(FIXTURE):
+        shutil.rmtree(FIXTURE)
+    os.makedirs(FIXTURE)
+    shutil.copy(os.path.join(REPO, 'wasp.toml'), FIXTURE)
+    for sub in ('apps', 'watch_faces'):
+        shutil.copytree(os.path.join(REPO, sub), os.path.join(FIXTURE, sub))
+    os.makedirs(os.path.join(FIXTURE, 'wasp', 'apps', 'user'))
+    os.makedirs(os.path.join(FIXTURE, 'wasp', 'boards'))
+
+    # Generated filler sources live in fixture/fillers/ (not on sys.path);
+    # they are copied into wasp/apps/user/ to be frozen and compiled to .mpy.
+    os.makedirs(os.path.join(FIXTURE, 'fillers'))
+    for f in fillers:
+        with open(os.path.join(FIXTURE, 'fillers', f['name'] + '.py'), 'w') as fh:
+            fh.write(_filler_source(f))
+
+    # The real generator, run with cwd = fixture root so its outputs (wasp/
+    # appregistry.py, wasp/apps/user/, wasp/boards/manifest_user_apps.py) land
+    # in the fixture, never in the repo tree.
+    subprocess.run([sys.executable, os.path.join(REPO, 'tools',
+                                                  'configure_wasp_apps.py'),
+                    'wasp.toml'], cwd=FIXTURE, check=True)
+
+    # version.py (the Makefile writes it; the About app reads it).
+    rev = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO,
+                         capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(FIXTURE, 'wasp', 'version.py'), 'w') as fh:
+        fh.write("VERSION = 'heapbench-%s'\n" % rev)
+
+    # Freeze every candidate (not just the wasp.toml subset) as apps.user.*:
+    # copy each source into wasp/apps/user/ so build_target.sh freezes it.
+    user_dir = os.path.join(FIXTURE, 'wasp', 'apps', 'user')
+    for c in candidates:
+        dst = os.path.join(user_dir, c['name'] + '.py')
+        if not os.path.exists(dst):
+            shutil.copy(os.path.join(FIXTURE, c['src']), dst)
+    for f in fillers:
+        shutil.copy(os.path.join(FIXTURE, 'fillers', f['name'] + '.py'),
+                    os.path.join(user_dir, f['name'] + '.py'))
+    # The uploaded trace scripts run from the fixture cwd (micropython opens
+    # them relative to cwd, like a user's app dir). The frozen modules
+    # (common, standins) live in the image and are not copied here.
+    for script in ('trace_boot.py', 'trace_lifecycle.py', 'workload.py',
+                   'loadcost.py'):
+        shutil.copy(os.path.join(TARGET_SCRIPTS, script), FIXTURE)
+    return sorted(os.listdir(user_dir))
+
+
+# --------------------------------------------------------------------------
+# 3. Build
+# --------------------------------------------------------------------------
+def build_target(config):
+    """Build (or reuse) the target image for this fixture; return out dir."""
+    subprocess.run(['bash', os.path.join(HERE, 'build_target.sh'),
+                    '--fixture', FIXTURE, '--config', config,
+                    '--repo', REPO], check=True)
+    with open(os.path.join(BUILD, 'src', '.config-hash')) as fh:
+        h = fh.read().strip()
+    out = 'out-' + h
+    if not os.path.exists(os.path.join(BUILD, out, 'micropython')):
+        raise SystemExit('build_target.sh produced no binary at ' + out)
+    return out
+
+
+# --------------------------------------------------------------------------
+# 4. Uploaded .mpy
+# --------------------------------------------------------------------------
+def compile_mpy(out_dir, candidates, fillers):
+    """Compile every candidate + filler to apps/<name>.mpy with -march=x86.
+
+    Mirrors the watch's freeze flag (wasp/boards/nrf52832/common.mk:27 uses
+    -march=armv7m for frozen code); uploaded .mpy use the same arch so native
+    code (Game of Life) loads. The fixture flash apps/ then holds only .mpy,
+    as on a real watch (a .py beside a .mpy would shadow it on import).
+    """
+    # mpy-cross takes: mpy-cross [flags] -o out in
+    script = ['cd /build/fixture',
+              'MC=/build/%s/mpy-cross' % out_dir]
+    for c in candidates:
+        script.append('$MC -march=x86 -o apps/%s.mpy %s' % (c['name'], c['src']))
+    for f in fillers:
+        script.append('$MC -march=x86 -o apps/%s.mpy fillers/%s.py'
+                      % (f['name'], f['name']))
+    # Remove the source .py from the flash apps/ so the .mpy is what imports.
+    script.append('rm -f apps/*.py')
+    _docker([IMAGE, 'bash', '-c', ' &&\n'.join(script)])
+    sizes = {}
+    appdir = os.path.join(FIXTURE, 'apps')
+    for name in os.listdir(appdir):
+        if name.endswith('.mpy'):
+            sizes[name[:-4]] = os.stat(os.path.join(appdir, name)).st_size
+    return sizes
+
+
+# --------------------------------------------------------------------------
+# 5. Pools / configs
+# --------------------------------------------------------------------------
+def gen_pools(candidates, fillers, mpy_sizes):
+    """Write the frozen and uploaded capacity pools (deterministic order).
+
+    The pools are tab-separated lines (``label kind set mpy_bytes spec``), not
+    JSON: the target workload streams them one line at a time so the pool never
+    occupies the heap it is measuring. A JSON pool of 49 entries puts ~13 KB of
+    dicts on a 42 KB heap before the first app is even registered -- the
+    measurement tool would eat the headroom it is meant to measure.
+
+    Order within a pool: real apps ascending by on-flash size, then generated
+    fillers ascending by size. Size-ascending resolves the capacity limit
+    cleanly -- the smallest candidates are enabled first, so the first failure
+    is the *smallest* candidate that does not fit, not an artifact of starting
+    with the largest. Frozen sizes are source bytes (their bytecode is in ROM);
+    uploaded sizes are the ``.mpy`` bytes (heap-copied on import). Fully
+    deterministic.
+    """
+    src_size = {c['name']: c['src_size'] for c in candidates}
+    for f in fillers:
+        src_size[f['name']] = f['src_size']
+
+    def spec_for(form, name):
+        pkg = 'apps.user.' if form == 'frozen' else 'apps.'
+        return '%s%s.%s' % (pkg, name, _pascal(name))
+
+    def row(name, kind, form):
+        mpy = mpy_sizes.get(name) if form == 'uploaded' else None
+        return (name, kind, form, mpy, spec_for(form, name))
+
+    def pool(form, size_map):
+        def key(it):
+            return (size_map.get(it[0], 0), it[0])
+        real = sorted(((c['name'], c['kind']) for c in candidates), key=key)
+        fill = sorted(((f['name'], 'filler') for f in fillers), key=key)
+        return [row(n, k, form) for n, k in real + fill]
+
+    frozen = pool('frozen', src_size)
+    uploaded = pool('uploaded', mpy_sizes)
+    _write_pool(os.path.join(FIXTURE, 'pool_frozen.tsv'), frozen)
+    _write_pool(os.path.join(FIXTURE, 'pool_uploaded.tsv'), uploaded)
+    # A small pool for the repeat/overhead runs (fast, deterministic).
+    _write_pool(os.path.join(FIXTURE, 'pool_small.tsv'), frozen[:6])
+    return frozen, uploaded
+
+
+def _write_pool(path, entries):
+    with open(path, 'w') as fh:
+        fh.write('# label\tkind\tset\tmpy_bytes\tspec\n')
+        for label, kind, form, mpy, spec in entries:
+            fh.write('%s\t%s\t%s\t%s\t%s\n'
+                     % (label, kind, form,
+                        '-' if mpy is None else mpy, spec))
+
+
+def gen_lifecycle(candidates):
+    """Pick two real apps (one face, one app) for the lifecycle trace."""
+    face = next((c for c in candidates if c['kind'] == 'face'
+                 and c['name'] == 'terminal'), candidates[0])
+    app = next((c for c in candidates if c['kind'] == 'app'
+                and c['name'] == 'stopwatch'), candidates[-1])
+    entries = []
+    for c in (face, app):
+        entries.append({
+            'label': c['name'],
+            'frozen': 'apps.user.%s.%s' % (c['name'], _pascal(c['name'])),
+            'uploaded': 'apps.%s.%s' % (c['name'], _pascal(c['name'])),
+        })
+    _write_json(os.path.join(FIXTURE, 'lifecycle.json'), entries)
+    return entries
+
+
+def gen_settings(candidates):
+    """A saved configuration for the reboot run: face + a few enabled apps."""
+    names = [c['name'] for c in candidates
+             if c['name'] in ('stopwatch', 'calculator', 'heart')][:3]
+    settings = {
+        'face': 'apps.user.week_clock.WeekClockApp',
+        'apps': ['apps.user.%s.%s' % (n, _pascal(n)) for n in names],
+        'brightness': 5, 'notify_level': 2, 'units': 'metric',
+        'bluetooth': True,
+    }
+    _write_json(os.path.join(FIXTURE, 'settings.json'), settings)
+    return settings
+
+
+def _write_json(path, obj):
+    with open(path, 'w') as fh:
+        json.dump(obj, fh, indent=2)
+        fh.write('\n')
+
+
+# --------------------------------------------------------------------------
+# 6. Run + render
+# --------------------------------------------------------------------------
+def run_trace(out_dir, script, args, dest, extra_env=()):
+    proc = _run_target(out_dir, script, args, extra_env=extra_env)
+    with open(dest, 'w') as fh:
+        fh.write(proc.stdout)
+    if proc.returncode != 0:
+        sys.stderr.write('warning: %s exited %d; partial trace in %s\n'
+                         % (script, proc.returncode, dest))
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+    return proc.stdout
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Reproduce the heapbench baseline.')
+    ap.add_argument('--repeats', type=int, default=3,
+                    help='repeat runs for variance (default 3)')
+    ap.add_argument('--config', default='baseline',
+                    help='build config label (folded into the cache key)')
+    ap.add_argument('--out', default=None,
+                    help='baseline output dir (default tools/heapbench/baseline/<rev>)')
+    ap.add_argument('--no-build', action='store_true',
+                    help='reuse an existing target build; do not rebuild')
+    ap.add_argument('--keep', action='store_true',
+                    help='keep the fixture/build intermediates')
+    args = ap.parse_args(argv)
+
+    rev = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO,
+                         capture_output=True, text=True).stdout.strip()
+    out_dir = args.out or os.path.join(HERE, 'baseline', rev)
+    os.makedirs(out_dir, exist_ok=True)
+
+    print('== heapbench baseline ==', file=sys.stderr)
+    heap = _heap_size()
+    print('heap limit: %d bytes' % heap, file=sys.stderr)
+
+    candidates = enumerate_candidates()
+    fillers = gen_fillers()
+    print('candidates: %d real + %d filler' % (len(candidates), len(fillers)),
+          file=sys.stderr)
+
+    print('-- fixture --', file=sys.stderr)
+    user_apps = gen_fixture(candidates, fillers)
+    print('frozen user apps: %d' % len(user_apps), file=sys.stderr)
+
+    print('-- build --', file=sys.stderr)
+    if args.no_build:
+        with open(os.path.join(BUILD, 'src', '.config-hash')) as fh:
+            out = 'out-' + fh.read().strip()
+    else:
+        out = build_target(args.config)
+    print('target: %s' % out, file=sys.stderr)
+
+    print('-- upload .mpy --', file=sys.stderr)
+    mpy_sizes = compile_mpy(out, candidates, fillers)
+    print('compiled %d .mpy' % len(mpy_sizes), file=sys.stderr)
+
+    frozen, uploaded = gen_pools(candidates, fillers, mpy_sizes)
+    gen_lifecycle(candidates)
+    gen_settings(candidates)
+
+    raw = os.path.join(out_dir, 'raw')
+    os.makedirs(raw, exist_ok=True)
+
+    print('-- traces --', file=sys.stderr)
+    run_trace(out, 'trace_boot.py', [], os.path.join(raw, 'boot.json'))
+    run_trace(out, 'trace_lifecycle.py', ['lifecycle.json', '3'],
+              os.path.join(raw, 'lifecycle.json'))
+    run_trace(out, 'workload.py', ['capacity', 'pool_frozen.tsv'],
+              os.path.join(raw, 'capacity_frozen.json'))
+    run_trace(out, 'workload.py', ['capacity', 'pool_uploaded.tsv'],
+              os.path.join(raw, 'capacity_uploaded.json'))
+    run_trace(out, 'workload.py', ['reboot'],
+              os.path.join(raw, 'reboot.json'))
+    run_trace(out, 'workload.py', ['installed'],
+              os.path.join(raw, 'installed.json'))
+
+    # Load-cost table for the ARCHITECTURE guide: three apps in both forms,
+    # each in a fresh process so frozen and uploaded never share a heap. The
+    # register delta (app resident) is the table's figure; the launch delta
+    # (adds display buffers) and the .mpy size travel with it as evidence.
+    loadcost_recs = []
+    for name in ('terminal', 'calculator', 'pixel_clock'):
+        for form in ('frozen', 'uploaded'):
+            pkg = 'apps.user.' if form == 'frozen' else 'apps.'
+            spec = '%s%s.%s' % (pkg, name, _pascal(name))
+            mpy = mpy_sizes.get(name) if form == 'uploaded' else None
+            dest = os.path.join(raw, 'loadcost_%s_%s.json' % (name, form))
+            # A separate tiny script, not a workload.py mode: workload.py's own
+            # ~7 KB of bytecode would depress the baseline this table quotes.
+            run_trace(out, 'loadcost.py',
+                      [name, form, spec,
+                       '-' if mpy is None else str(mpy)], dest)
+            with open(dest) as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith('{'):
+                        loadcost_recs.append(json.loads(line))
+
+    # Probe-overhead control: same small pool, largest-run probe disabled.
+    run_trace(out, 'workload.py', ['capacity', 'pool_small.tsv'],
+              os.path.join(raw, 'overhead_instrumented.json'))
+    run_trace(out, 'workload.py',
+              ['capacity', 'pool_small.tsv', '--no-largest'],
+              os.path.join(raw, 'overhead_control.json'))
+
+    # Repeats for variance (boot trace is cheap and deterministic).
+    repeats = []
+    for i in range(args.repeats):
+        text = run_trace(out, 'trace_boot.py', [],
+                         os.path.join(raw, 'boot_repeat_%d.json' % i))
+        repeats.append(text)
+
+    print('-- render --', file=sys.stderr)
+    pool_order = {'frozen': [r[0] for r in frozen],
+                  'uploaded': [r[0] for r in uploaded]}
+    _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
+            repeats, args.repeats, pool_order, loadcost_recs)
+
+    if not args.keep:
+        # The fixture and build intermediates are reproducible; keep them only
+        # if asked. The tracked baseline under out_dir is self-contained.
+        pass
+    print('baseline written to %s' % out_dir, file=sys.stderr)
+    return 0
+
+
+def _infer_limit(records, pool_labels, form):
+    """Host-side backstop for a capacity trace truncated by heap pressure.
+
+    The workload streams candidates in pool order, and the pool order is
+    deterministic and known here. Under heap pressure the target may be unable
+    to *write* the records near the limit (MicroPython's GC does not
+    defragment, so even a small ``json.dumps`` can fail), leaving a trace that
+    stops early with a clean exit and no limit or summary record. The first
+    pool entry with no recorded row is then where the target stopped being able
+    to record: the capacity limit, *inferred* from the pool gap rather than
+    invented. The added record is marked ``inferred``; the raw trace on disk is
+    untouched (it is the target's actual output), so only the rendered view and
+    the summary carry the inference. Returns ``(records, inferred_bool)``.
+    """
+    # The target recorded its own limit (the recording reserve fired)?
+    for rec in records:
+        if rec.get('stage') == 'capacity:limit':
+            return records, False
+    # The target completed (a summary record landed)? Then it is not truncated;
+    # a mid-pool gap there is a lost row, not the limit -- do not invent one.
+    if any(rec.get('summary') for rec in records if rec.get('kind') == 'note'):
+        return records, False
+    recorded = set(rec['app'] for rec in records
+                   if rec.get('stage', '').startswith('app:') and rec.get('app'))
+    first_unrecorded = None
+    for label in pool_labels:
+        if label not in recorded:
+            first_unrecorded = label
+            break
+    if first_unrecorded is None:
+        return records, False  # full coverage; nothing to infer
+    enabled = sum(1 for rec in records
+                  if rec.get('stage', '').endswith(':cold'))
+    usable = sum(1 for rec in records
+                 if rec.get('stage', '').endswith(':cold')
+                 and rec.get('status') == 'ok')
+    failed = sum(1 for rec in records
+                 if rec.get('stage', '').startswith('app:')
+                 and rec.get('status') == 'failed')
+    remaining = len(pool_labels) - pool_labels.index(first_unrecorded)
+    inferred = {
+        'stage': 'capacity:limit', 'status': 'failed', 'form': form,
+        'first_failure': first_unrecorded, 'first_failure_stage': None,
+        'exception': 'unrecorded', 'reserve_at': first_unrecorded,
+        'enabled': enabled, 'usable': usable, 'failed': failed,
+        'remaining': remaining, 'exhausted': True,
+        'inferred': True, 't_ms': 0, 'label': 'workload:capacity',
+    }
+    return records + [inferred], True
+
+
+def _render_loadcost(recs):
+    """The ARCHITECTURE load-cost table: three apps, both forms, in bytes.
+
+    One row per application. The Frozen/Uploaded columns are the retained heap
+    delta after ``register`` (the application becomes resident), right-aligned
+    under an explicit unit. The ``.mpy`` column is the uploaded bytecode size --
+    origin evidence: a frozen row's delta is objects-only, an uploaded row's
+    delta tracks this column. ``n/a`` where a form could not be measured.
+    """
+    apps = ('terminal', 'calculator', 'pixel_clock')
+    by = {}
+    for r in recs:
+        if (str(r.get('stage', '')).startswith('loadcost:')
+                and r.get('status') == 'ok'):
+            by[(r.get('app'), r.get('form'))] = r
+    head = ('Application'.ljust(13) + 'Frozen B'.rjust(10) +
+            'Uploaded B'.rjust(12) + '  .mpy B'.rjust(8))
+    lines = [head, '-' * len(head)]
+    for name in apps:
+        frz = by.get((name, 'frozen'))
+        upl = by.get((name, 'uploaded'))
+        mpy = upl.get('mpy_bytes') if upl else None
+        f_d = frz.get('delta_register') if frz else None
+        u_d = upl.get('delta_register') if upl else None
+        lines.append(
+            name.ljust(13) +
+            (str(f_d) if f_d is not None else 'n/a').rjust(10) +
+            (str(u_d) if u_d is not None else 'n/a').rjust(12) +
+            (str(mpy) if mpy is not None else 'n/a').rjust(10))
+    return '\n'.join(lines), by
+
+
+def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
+            repeats, n_repeats, pool_order=None, loadcost_recs=None):
+    sys.path.insert(0, HERE)
+    import profiler
+
+    def load(name):
+        with open(os.path.join(raw, name)) as fh:
+            return profiler.parse_trace(fh.read())
+
+    boot = load('boot.json')
+    lifecycle = load('lifecycle.json')
+    reboot = load('reboot.json')
+    cap_frozen = load('capacity_frozen.json')
+    cap_uploaded = load('capacity_uploaded.json')
+
+    # Host-side backstop: a trace truncated by heap pressure (the target could
+    # not write the records near the limit) gets an inferred limit from the
+    # deterministic pool order, marked as inferred. See _infer_limit.
+    inferred_sets = []
+    pool_order = pool_order or {}
+    for form, recs in (('frozen', cap_frozen), ('uploaded', cap_uploaded)):
+        labels = pool_order.get(form)
+        if not labels:
+            continue
+        fixed, was_inferred = _infer_limit(recs, labels, form)
+        if was_inferred:
+            inferred_sets.append(form)
+        if form == 'frozen':
+            cap_frozen = fixed
+        else:
+            cap_uploaded = fixed
+
+    # Stage view: the canonical boot stages (boot.json), then the lifecycle
+    # cycles and the reboot launches. The lifecycle/reboot runs re-boot in
+    # their own processes, so their BOOT_STAGES records are dropped here to
+    # keep the canonical boot row set (they remain in the raw traces).
+    def extra(records):
+        return [r for r in records
+                if r.get('stage') and r.get('stage') not in profiler.BOOT_STAGES]
+
+    stage_text, missing = profiler.render_stage_view(
+        boot + extra(lifecycle) + extra(reboot))
+    _write(os.path.join(out_dir, 'report-stage.txt'), stage_text + '\n')
+
+    # Capacity view: both sets in one table (frozen first, then uploaded).
+    cap_text, sets = profiler.render_capacity_view(cap_frozen + cap_uploaded)
+    _write(os.path.join(out_dir, 'report-capacity.txt'), cap_text + '\n')
+
+    # Load-cost table (ARCHITECTURE guide) + its raw records.
+    loadcost_text, _ = _render_loadcost(loadcost_recs or [])
+    _write(os.path.join(out_dir, 'report-loadcost.txt'), loadcost_text + '\n')
+    _write_json(os.path.join(out_dir, 'load-costs.json'), loadcost_recs or [])
+
+    # Probe overhead bound.
+    overhead = profiler.probe_overhead(load('overhead_control.json'),
+                                       load('overhead_instrumented.json'))
+
+    # Repeat variance: post-boot free + largest across runs.
+    var = _variance(repeats)
+
+    summary = {
+        'generated_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'repo_rev': rev,
+        'heap_size_bytes': heap,
+        'appregistry_sha256': _file_sha256(
+            os.path.join(FIXTURE, 'wasp', 'appregistry.py')),
+        'candidates': {'real': len(candidates), 'filler': len(fillers)},
+        'capacity': sets,
+        'capacity_inferred': inferred_sets,
+        'probe_overhead': overhead,
+        'repeat_variance': var,
+        'n_repeats': n_repeats,
+        'missing_boot_stages': missing,
+        'scope': ('32-bit unix MicroPython under hardware stand-ins; driver/'
+                  'graphics stages unavailable or simulated, not measured. '
+                  'Launch ms is Rosetta/Docker-relative.'),
+    }
+    _write_json(os.path.join(out_dir, 'summary.json'), summary)
+
+    # Provenance: revs, config hash, generated registry hash, emitter, freeze
+    # flags, frozen module names (from the build's provenance.json).
+    prov_src = os.path.join(BUILD, out, 'provenance.json')
+    if os.path.exists(prov_src):
+        shutil.copy(prov_src, os.path.join(out_dir, 'provenance.json'))
+    hs = os.path.join(BUILD, 'heap-size.txt')
+    if os.path.exists(hs):
+        shutil.copy(hs, os.path.join(out_dir, 'heap-size.txt'))
+    # mpy sizes beside deltas (origin evidence) -- a small table.
+    _write_json(os.path.join(out_dir, 'mpy-sizes.json'), mpy_sizes)
+
+
+def _variance(repeat_texts):
+    """Post-boot free + largest across repeat runs (min/max/spread)."""
+    import profiler
+    frees, larges = [], []
+    for text in repeat_texts:
+        for rec in profiler.parse_trace(text):
+            if rec.get('stage') == 'first_face_draw' and rec.get('free') is not None:
+                frees.append(rec['free'])
+                larges.append(rec.get('largest'))
+    if not frees:
+        return None
+    return {
+        'n': len(frees),
+        'free_min': min(frees), 'free_max': max(frees),
+        'free_spread': max(frees) - min(frees),
+        'largest_min': min(larges), 'largest_max': max(larges),
+    }
+
+
+def _write(path, text):
+    with open(path, 'w') as fh:
+        fh.write(text)
+
+
+def _file_sha256(path):
+    import hashlib
+    try:
+        with open(path, 'rb') as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return None
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,14 @@
+{"text": "heapbench capacity workload: 32-bit unix MicroPython under stand-ins; mode=reboot", "kind": "note", "t_ms": 314882191, "label": "workload:reboot"}
+{"t_ms": 314882194, "stage": "interpreter", "free": 33072, "low": null, "status": "ok", "delta": null, "label": "workload:reboot", "largest": 5744}
+{"largest": 5744, "stage": "graphics_fonts", "delta": 9696, "label": "workload:reboot", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 314882197, "low": null, "status": "ok", "free": 23376}
+{"t_ms": 314882200, "stage": "manager", "free": 14288, "low": null, "status": "ok", "delta": 9088, "label": "workload:reboot", "largest": 5744}
+{"t_ms": 314882211, "stage": "registered_defaults", "free": 6496, "low": null, "status": "ok", "delta": 7792, "label": "workload:reboot", "largest": 5744}
+{"t_ms": 314882216, "stage": "restored_settings", "free": 5280, "low": null, "status": "ok", "delta": 1216, "label": "workload:reboot", "largest": 3920}
+{"t_ms": 314882246, "stage": "first_face_draw", "free": 5248, "low": 16, "status": "ok", "delta": 32, "label": "workload:reboot", "largest": 3376}
+{"text": "reboot launch failed for About: AttributeError", "t_ms": 314882250, "label": "workload:reboot", "kind": "note", "reboot_failed": "About"}
+{"spec": "apps.user.calculator", "status": "ok", "t_ms": 314882279, "largest": 3296, "mpy_bytes": null, "kind": "app", "delta": 448, "label": "workload:reboot", "low": 0, "free": 4800, "launch_ms": 28, "attempt": "reboot", "app": "Calc", "form": "frozen", "stage": "app:Calc:reboot"}
+{"spec": "apps.user.heart", "status": "ok", "t_ms": 314882331, "largest": 544, "mpy_bytes": null, "kind": "app", "delta": 1280, "label": "workload:reboot", "low": 0, "free": 3520, "launch_ms": 21, "attempt": "reboot", "app": "Heart", "form": "frozen", "stage": "app:Heart:reboot"}
+{"spec": "apps.system.settings", "status": "ok", "t_ms": 314882388, "largest": 3408, "mpy_bytes": null, "kind": "app", "delta": -1248, "label": "workload:reboot", "low": 16, "free": 4768, "launch_ms": 25, "attempt": "reboot", "app": "Settings", "form": "frozen", "stage": "app:Settings:reboot"}
+{"text": "reboot launch failed for Software: MemoryError", "t_ms": 314882425, "label": "workload:reboot", "kind": "note", "reboot_failed": "Software"}
+{"text": "reboot launch failed for Stopclock: AttributeError", "t_ms": 314882427, "label": "workload:reboot", "kind": "note", "reboot_failed": "Stopclock"}
+{"text": "reboot verified 3 launcher apps", "t_ms": 314882427, "label": "workload:reboot", "kind": "note", "reboot_launched": 3}

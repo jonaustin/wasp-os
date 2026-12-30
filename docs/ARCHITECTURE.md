@@ -92,17 +92,35 @@ it is loaded. To leave the most RAM for uploads, keep applications frozen but
 drop their `quick_ring` and `auto_load` settings, and enable them in the
 Software app when needed.
 
-As a guide, these are the heap costs of loading an application, measured on a
-32-bit Arm build of MicroPython with the heap size of the watch (42.5 KB, of
-which roughly 20 KB is free after boot):
+As a guide, the table gives the heap cost of loading an application -- the
+bytes the GC heap retains across the load -- measured with the ``heapbench``
+profiler ({ref}`heapbench <heapbench>`) on a 32-bit MicroPython with the
+watch's 42.5 KB heap and the same OS frozen into the image. A driver-less boot
+leaves 20672 B free after the manager loads and 11280 B after the checked-in
+``wasp.toml``'s auto-loaded apps, saved settings and first watch face.
 
-| Application | Frozen | Uploaded `.mpy` |
-|-------------|--------|-----------------|
-| Terminal    | 0.3 KB | 2.2 KB          |
-| Calculator  | 0.2 KB | 1.6 KB          |
-| Pixel Clock | 0.4 KB | 3.3 KB          |
+| Application | Frozen | Uploaded `.mpy` | `.mpy` size |
+|-------------|--------|-----------------|-------------|
+| Terminal    | 624 B  | 1776 B          | 1716 B      |
+| Calculator  | 464 B  | 1904 B          | 1746 B      |
+| Pixel Clock | 768 B  | 2736 B          | 2407 B      |
 
-The watch itself has somewhat less free, because its hardware drivers were not
-part of the measurement.
+A frozen application's bytecode lives in the image, not on the heap
+(``do_execute_proto_fun``, ``micropython/py/builtinimport.c``), so its cost is
+the objects it constructs. An uploaded ``.mpy``'s bytecode is copied onto the
+heap (``m_new``, ``micropython/py/persistentcode.c``), so each uploaded row
+exceeds its frozen row by roughly the ``.mpy`` size; the watch, having no
+read-only-mapped flash, always takes that path.
+
+Each row is *retained* bytes, not peak: free bytes before the load minus free
+bytes after it settles, so transient allocations are not counted. The capacity
+view separately reports the *largest contiguous free block*, because a large
+allocation can fail on a fragmented heap even when total free looks sufficient.
+These are emulator values, not the watch's: its drivers, 8 KB C stack and
+native-code layout (frozen with ``-march=armv7m``,
+``wasp/boards/nrf52832/common.mk``; native function data tracked,
+``MICROPY_PERSISTENT_CODE_TRACK_FUN_DATA``) are not reproduced. The heapbench
+scope note lists what is and is not measured; the baseline behind these rows is
+in ``tools/heapbench/baseline/``.
 
 See the {ref}`uploading, precompilation and freezing sections in the application guide <Uploading in source code form>`.
