@@ -624,9 +624,10 @@ watch in :ref:`OTA update mode<OTA update mode>` and prints the
 
 After a successful install the watch is asked about uploads the new firmware
 now has built in. An app or watch face uploaded before it was built into
-``wasp.toml`` is still what the watch runs, from ``/flash/apps``, until the
-saved settings name the built-in copy; a watch face is the one that stays on
-the old copy for good. The script waits for the watch to restart and asks:
+``wasp.toml`` is still in ``/flash/apps`` and the saved settings still name
+it: a watch face keeps running the old copy, while an app that is turned on
+already runs the built-in copy after the restart. The script waits for the
+watch to restart and asks:
 
 .. code-block:: text
 
