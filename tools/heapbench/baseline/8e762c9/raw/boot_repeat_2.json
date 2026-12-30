@@ -1,0 +1,8 @@
+{"text": "heapbench boot trace: 32-bit unix MicroPython under stand-ins; hardware driver/graphics stages are unavailable or simulated, not measured.", "kind": "note", "t_ms": 320491174, "label": "boot"}
+{"t_ms": 320491177, "stage": "interpreter", "free": 39456, "low": null, "status": "ok", "delta": null, "label": "boot", "largest": 37248}
+{"largest": null, "stage": "drivers", "delta": null, "label": "boot", "reason": "stand-in replaces drivers; frozen drivers never imported under emulation", "t_ms": 320491177, "low": null, "status": "unavailable", "free": null}
+{"largest": 27152, "stage": "graphics_fonts", "delta": 9696, "label": "boot", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 320491180, "low": null, "status": "ok", "free": 29760}
+{"t_ms": 320491184, "stage": "manager", "free": 20672, "low": null, "status": "ok", "delta": 9088, "label": "boot", "largest": 18880}
+{"t_ms": 320491195, "stage": "registered_defaults", "free": 12528, "low": null, "status": "ok", "delta": 8144, "label": "boot", "largest": 11911}
+{"t_ms": 320491199, "stage": "restored_settings", "free": 11312, "low": null, "status": "ok", "delta": 1216, "label": "boot", "largest": 9952}
+{"t_ms": 320491230, "stage": "first_face_draw", "free": 11280, "low": 16, "status": "ok", "delta": 32, "label": "boot", "largest": 9424}

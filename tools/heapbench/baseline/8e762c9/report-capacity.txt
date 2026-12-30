@@ -1,4 +1,4 @@
 Set         Enabled Usable First failure                               Launch ms
 --------------------------------------------------------------------------------
-frozen            6      5 faces (MemoryError) [42 left]                      24
+frozen            6      5 faces (MemoryError) [42 left]                      25
 uploaded          3      3 flashlight (MemoryError) [43 left]                 30

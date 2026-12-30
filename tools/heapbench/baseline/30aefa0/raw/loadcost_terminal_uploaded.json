@@ -1,7 +1,0 @@
-{"t_ms": 318686983, "stage": "interpreter", "free": 37648, "low": null, "status": "ok", "delta": null, "label": "loadcost:uploaded", "largest": 29312}
-{"largest": 25712, "stage": "graphics_fonts", "delta": 9696, "label": "loadcost:uploaded", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 318686987, "low": null, "status": "ok", "free": 27952}
-{"t_ms": 318686991, "stage": "manager", "free": 18736, "low": null, "status": "ok", "delta": 9216, "label": "loadcost:uploaded", "largest": 16928}
-{"t_ms": 318687002, "stage": "registered_defaults", "free": 11040, "low": null, "status": "ok", "delta": 7696, "label": "loadcost:uploaded", "largest": 10447}
-{"t_ms": 318687006, "stage": "restored_settings", "free": 9824, "low": null, "status": "ok", "delta": 1216, "label": "loadcost:uploaded", "largest": 8464}
-{"t_ms": 318687037, "stage": "first_face_draw", "free": 9792, "low": 16, "status": "ok", "delta": 32, "label": "loadcost:uploaded", "largest": 7920}
-{"spec": "apps.terminal.TerminalApp", "stage": "loadcost:uploaded", "status": "ok", "form": "uploaded", "app": "terminal", "launch_exception": null, "origin_via": "__globals__", "mpy_bytes": 1716, "free_before": 9984, "free_after_launch": 7152, "origin_file": "apps/terminal.mpy", "delta_register": 1776, "free_after_register": 8208, "t_ms": 0, "label": "loadcost:uploaded", "delta_launch": 2832}

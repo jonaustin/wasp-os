@@ -12,6 +12,7 @@ hardware stand-ins; it is skipped unless the target build, the generated
 fixture and docker are all present (the same way test_apps_sim.py skips
 without the repository virtualenv), so CI without a build stays green.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -600,6 +601,36 @@ def test_baseline_preserves_fixture_config_and_pins_tool_version():
     assert 'fixture-config-sha256' in bench
     assert 'tools_sha256' in bench
     assert 'repo_rev_full' in bench
+
+
+def test_baseline_heap_size_rev_matches_summary():
+    """A baseline's heap-size.txt must record the same revision as
+    summary.json's repo_rev_full.  A cached heap-size.txt derived at another
+    commit must never be copied into a baseline measured at this one: that left
+    the tracked baseline's provenance pointing at a stale revision.  bench's
+    derive_heap_size now re-derives when the cached repo_head is not the
+    current HEAD; this asserts the tracked baselines are internally
+    consistent."""
+    baseline_dir = HEAPBENCH / 'baseline'
+    baselines = sorted(p for p in baseline_dir.iterdir()
+                       if p.is_dir() and (p / 'summary.json').exists()) \
+        if baseline_dir.is_dir() else []
+    if not baselines:
+        pytest.skip('no tracked baseline to check')
+    for b in baselines:
+        summary = json.loads((b / 'summary.json').read_text())
+        rev_full = summary['repo_rev_full']
+        hs_path = b / 'heap-size.txt'
+        assert hs_path.exists(), '%s: missing heap-size.txt' % b.name
+        repo_head = None
+        for line in hs_path.read_text().splitlines():
+            if line.startswith('repo_head='):
+                repo_head = line.split('=', 1)[1].strip()
+        assert repo_head, '%s: heap-size.txt has no repo_head=' % b.name
+        assert repo_head == rev_full, (
+            '%s: heap-size.txt repo_head=%s != summary repo_rev_full=%s '
+            '(a stale cached heap-size.txt was copied in)'
+            % (b.name, repo_head, rev_full))
 
 
 # --------------------------------------------------------------------------
