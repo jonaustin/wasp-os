@@ -883,6 +883,60 @@ def test_workload_origin_rejects_inherited_module_globals():
     assert "glb.get('__name__') != mod_name" in src
 
 
+def test_settings_workload_visits_every_page_each_cycle(monkeypatch):
+    """The settings workload opens, pages through and exits, per cycle."""
+    host = _WorkloadHost(monkeypatch, [])
+    monkeypatch.setitem(sys.modules, 'wasp',
+                        types.SimpleNamespace(
+                            EventType=types.SimpleNamespace(UP=2)))
+    swipes = []
+
+    class SettingsApp:
+        _settings = ['Brightness', 'Notification Level', 'Time']
+
+        def swipe(self, event):
+            swipes.append(event)
+
+    host.launcher_ring.append(SettingsApp())
+    host.lib.run_settings_visits(host.tracer, 2)
+    recs = profiler.parse_trace(host.out.getvalue())
+    stages = [r['stage'] for r in recs
+              if str(r.get('stage', '')).startswith('settings:')]
+    assert stages == ['settings:visit1:before', 'settings:visit1:after',
+                      'settings:visit2:before', 'settings:visit2:after']
+    # One swipe per page per visit, and each swipe is an UP event.
+    assert swipes == [(2, 120, 120)] * 6
+    # The free recorded around each visit comes from the GC probe (the host
+    # pins it at 9000).
+    assert [r['free'] for r in recs
+            if str(r.get('stage', '')).startswith('settings:')] == [9000] * 4
+
+
+def test_settings_workload_needs_settings_in_the_ring(monkeypatch):
+    """Without a SettingsApp the workload fails loudly, not silently."""
+    host = _WorkloadHost(monkeypatch, [])
+    with pytest.raises(RuntimeError, match='SettingsApp'):
+        host.lib.run_settings_visits(host.tracer, 1)
+
+
+def test_settings_visits_summary_reports_each_checkpoint():
+    """The summary keeps the before/after free and largest per visit."""
+    recs = [
+        {'stage': 'settings:visit1:before', 'free': 9000, 'largest': 1024},
+        {'stage': 'settings:visit1:after', 'free': 8992, 'largest': 1008},
+        {'stage': 'settings:visit2:before', 'free': 8992, 'largest': 1008},
+        {'stage': 'settings:visit2:after', 'free': 8992, 'largest': 1008},
+    ]
+    out = bench._settings_visits(recs)
+    assert out == {
+        'cycles': 2,
+        'free_before_first': 9000,
+        'free_after_each': [8992, 8992],
+        'largest_after_each': [1008, 1008],
+        'retained': 8,
+    }
+
+
 def test_warm_failure_and_failed_restore_are_not_usable():
     recs = [
         _app_rec('a', 'frozen', 'cold', 'ok', launch_ms=5),

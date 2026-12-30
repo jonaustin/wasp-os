@@ -682,7 +682,8 @@ target, which takes a few minutes; later runs reuse the cache under
 
 This derives the heap limit from the checked-in PineTime linker scripts,
 builds the 32-bit target, boots the OS under hardware stand-ins, and runs the
-boot, app-lifecycle, capacity and load-cost measurements. It prints three
+boot, app-lifecycle, capacity, repeated-Settings-visits and load-cost
+measurements. It prints three
 80-column reports -- the bytes free after startup and what each app takes of
 them, heap use per boot stage, and a fixed capacity test -- and writes those,
 the raw traces, a summary and provenance (revisions, configuration, emitter

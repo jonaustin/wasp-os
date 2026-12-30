@@ -17,6 +17,10 @@ Frozen into the image, so its bytecode is not on the heap it measures;
 ``reboot``     The same, once each, for the ordinary saved configuration.
 ``installed``  Only boot. The host runs it with and without the uploads on
     flash.
+``settings <cycles>``  Boot (Settings is registered at boot), then open
+    Settings, swipe through every page and exit to the face, ``cycles``
+    times. The post-GC free before and after each visit shows what repeated
+    visits retain and whether anything accumulates across them.
 
 A pool line is ``label <TAB> kind <TAB> set <TAB> mpy_bytes <TAB> spec`` and is
 streamed, so the pool does not occupy the heap it measures. ``spec`` is what
@@ -322,6 +326,35 @@ def run_capacity(tracer, form, pool_file):
                         't_ms': 0})
 
 
+def run_settings_visits(tracer, cycles):
+    """Open Settings repeatedly, paging through it, and exit to the face.
+
+    Settings is registered at boot and held by the launcher ring, so this
+    measures what repeated visits cost after garbage collection and whether
+    anything accumulates across them. Each visit opens the app, swipes
+    through every page and exits; the post-GC free before and after each
+    visit is a checkpoint pair, and the delta between the first ``before``
+    and the last ``after`` is the net retention of the whole workload.
+    """
+    system = _boot(tracer)
+    inst = None
+    for app in system.launcher_ring:
+        if type(app).__name__ == 'SettingsApp':
+            inst = app
+    if inst is None:
+        raise RuntimeError('SettingsApp is not in the launcher ring')
+
+    import wasp
+
+    for n in range(1, cycles + 1):
+        tracer.checkpoint('settings:visit{}:before'.format(n))
+        system.switch(inst)
+        for _page in range(len(inst._settings)):
+            inst.swipe((wasp.EventType.UP, 120, 120))
+        _leave(system)
+        tracer.checkpoint('settings:visit{}:after'.format(n))
+
+
 def run_restored(tracer, form, attempts):
     """Launch every launcher app the saved settings brought back."""
     system = _boot(tracer, form)
@@ -362,5 +395,8 @@ def main():
         run_restored(tracer, form, ('reboot',))
     elif mode == 'installed':
         _boot(tracer)
+    elif mode == 'settings':
+        run_settings_visits(tracer, int(sys.argv[2]) if len(sys.argv) > 2
+                            else 5)
     else:
         raise ValueError(mode)
