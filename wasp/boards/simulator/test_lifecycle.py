@@ -123,11 +123,13 @@ def start_watch(monkeypatch, tmp_path, autoload_list=None, settings=None):
     The watch boots in ``tmp_path`` (settings and flash files land there),
     with ``tmp_path/apps`` on ``sys.path`` for uploaded apps, and the fake
     clock and accelerometer installed on ``wasp.watch``.  On exit the
-    shared ``wasp.system`` and ``sys.modules`` are restored, so nothing
-    leaks into a later test module or into build-sim/flash.
+    shared ``wasp.system``, ``sys.modules`` and the ``apps`` package
+    attributes are restored, so nothing leaks into a later test module or
+    into build-sim/flash.
     """
     saved_system = wasp.system
     saved_modules = dict(sys.modules)
+    packages = _package_attrs(saved_modules)
 
     monkeypatch.chdir(tmp_path)
     uploads = tmp_path / 'apps'
@@ -162,6 +164,27 @@ def start_watch(monkeypatch, tmp_path, autoload_list=None, settings=None):
             if name not in saved_modules:
                 del sys.modules[name]
         sys.modules.update(saved_modules)
+        for pkg, attrs in packages:
+            live = pkg.__dict__
+            for name in [n for n in live if n not in attrs]:
+                delattr(pkg, name)
+            for name, value in attrs.items():
+                if name not in live:
+                    setattr(pkg, name, value)
+
+
+def _package_attrs(saved_modules):
+    """The attributes of the packages register() releases modules from.
+
+    register() drops an imported module from sys.modules *and* from its
+    parent package.  Restoring sys.modules alone would leave a cached module
+    its parent no longer lists -- a state a watch never sees, because every
+    import sets both and register() removes both, but one in which
+    ``import apps.user.x`` succeeds while the ``apps.user.x`` attribute
+    register() then evaluates does not.
+    """
+    return [(m, dict(m.__dict__)) for n, m in saved_modules.items()
+            if n in ('apps', 'apps.user', 'apps.system')]
 
 
 @pytest.fixture

@@ -6,10 +6,10 @@ Run by the 32-bit unix port from the fixture flash root::
     micropython -X heapsize=<n> loadcost.py <label> <form> <spec> <mpy_bytes|->
 
 Each app is measured with no other user app loaded: startup would otherwise
-leave some apps' modules on the heap (``register()`` evicts a module from
-``sys.modules`` but not from its parent package), and reloading one of those
-hides part of its cost. The figure therefore includes any module the app
-imports that wasp-os itself has not.
+leave on the heap the modules that other apps import for their own use (Week
+Clock imports Clock), which ``register()`` does not evict, and reloading one
+of those hides part of its cost. The figure therefore includes any module the
+app imports that wasp-os itself has not.
 
 Records the retained delta (``free_before - free_after``; positive = more
 retained) after ``register`` and after the first ``foreground()``, plus the

@@ -31,10 +31,11 @@ hypothesis:
 
 * ring membership (``launcher_ring`` / ``quick_ring``)
 * ``sys.modules`` entries for the app module and its parent packages
-* parent-package attributes (``apps``, ``apps.user``): ``register()`` deletes
-  the module from ``sys.modules`` but does **not** clear the attribute the
-  import machinery set on the parent package, so the package may still hold
-  the module -- the epic's stated hypothesis, checked directly
+* parent-package attributes (``apps``, ``apps.user``): the import machinery
+  sets the module as an attribute of its parent package, and ``register()"
+  releases it from both ``sys.modules`` and the parent; the probe reports
+  whether any parent attribute remains, so a retained one is a known
+  reference rather than a hypothesis
 * callback holders: the manager's ``_alarms`` queue (``set_alarm`` actions),
   checked for a bound reference to the app, so a retained callback is a known
   reference rather than a hypothesis
@@ -67,8 +68,8 @@ def _parent_attrs(pkg_name, mod_name):
 
     ``import apps.user.terminal`` sets ``terminal`` on the ``apps.user``
     package object. ``register()`` removes ``apps.user.terminal`` from
-    ``sys.modules`` but never clears that attribute, so the package can keep
-    the module (and its class/bytecode) alive. Report it as a known reference.
+    ``sys.modules`` and clears that attribute too, so a switched-off app keeps
+    neither its instance nor its module. Report what is found either way.
     """
     pkg = sys.modules.get(pkg_name)
     if pkg is None:

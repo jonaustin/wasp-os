@@ -219,6 +219,11 @@ class Manager():
         :param object no_except: Report, rather than raise, an exception
                                  while importing or instantiating the
                                  application
+
+        The application's module is dropped from ``sys.modules`` and from
+        its parent package once the instance is built, so an application
+        that is switched off later gives back its module as well as its
+        instance.
         """
         if isinstance(app, str):
             # Collect first: what the import keeps then packs together
@@ -252,6 +257,18 @@ class Manager():
             ns = None
             if modname in sys.modules:
                 del sys.modules[modname]
+            # The import also bound the module as an attribute of its parent
+            # package, which would keep the module and its class alive after
+            # the instance has left the ring. Release only the module this
+            # function imported: an uploaded app is a top-level module with
+            # no parent, and a module whose body failed was never bound.
+            # hasattr, not except AttributeError: on the watch delattr of a
+            # missing module attribute raises KeyError.
+            if '.' in modname:
+                i = modname.rindex('.')
+                parent, leaf = modname[:i], modname[i + 1:]
+                if parent in sys.modules and hasattr(sys.modules[parent], leaf):
+                    delattr(sys.modules[parent], leaf)
             if not app:
                 return
 
