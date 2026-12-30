@@ -24,8 +24,13 @@ def broken_app(monkeypatch):
     module = types.ModuleType('apps.broken')
     module.BrokenApp = BrokenApp
     monkeypatch.setitem(sys.modules, 'apps.broken', module)
-    monkeypatch.setattr(apps, 'broken', module, raising=False)
-    return 'apps.broken.BrokenApp'
+    # Set by hand rather than with monkeypatch: register() releases the
+    # attribute it imported (see test_module_release.py), and monkeypatch's
+    # undo would fail to remove what is already gone.
+    setattr(apps, 'broken', module)
+    yield 'apps.broken.BrokenApp'
+    if hasattr(apps, 'broken'):
+        delattr(apps, 'broken')
 
 @pytest.fixture
 def reported(monkeypatch):

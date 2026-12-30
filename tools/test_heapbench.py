@@ -994,10 +994,10 @@ def _assert_lifecycle_evidence(records):
         assert [r['status'] for r in got] == ['ok'] * 3, (step, got)
         assert all(r['largest'] for r in got), 'no Largest B for ' + step
     for name, row in rows.items():
-        # The first frozen enable also loads the module, which the parent
-        # package keeps, so only repeat cycles must give the enable back.
-        if name.endswith(':disable') and (
-                row['form'] == 'uploaded' or ':first:' not in name):
+        # Every disable gives back at least half its enable, the first frozen
+        # one included: register() releases the module from its parent package
+        # too, so a switched-off app keeps neither its instance nor its module.
+        if name.endswith(':disable'):
             enable = rows[name.replace(':disable', ':enable')]
             assert -row['delta'] >= enable['delta'] / 2, (
                 '%s released %d B of the %d B its enable took: something '
