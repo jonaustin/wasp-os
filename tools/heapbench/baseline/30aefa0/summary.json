@@ -1,6 +1,8 @@
 {
-  "generated_utc": "2026-12-30T07:34:15.285634+00:00",
-  "repo_rev": "69cbb10",
+  "generated_utc": "2026-12-30T08:37:39.087175+00:00",
+  "repo_rev": "30aefa0",
+  "repo_rev_full": "30aefa0362d69f580dd314798a8700adf25853c5",
+  "tools_sha256": "f8b46407593b9a877a89c80ab10903fc6558b35d9e6b6307fa5d0c244f0cb807",
   "heap_size_bytes": 42528,
   "appregistry_sha256": "26a505830d033d9b131557cf62fc3df16198d08da3db19b7a3062ae267141349",
   "candidates": {
@@ -24,7 +26,7 @@
         "n": 5,
         "min": 10,
         "median": 24,
-        "max": 34
+        "max": 35
       }
     },
     "uploaded": {
@@ -32,25 +34,38 @@
       "enabled": 3,
       "usable": 3,
       "failed": 2,
-      "not_attempted": 44,
+      "not_attempted": 43,
       "first_failure": {
         "label": "flashlight",
         "exception": "MemoryError",
         "stage": "register"
       },
       "exhausted": true,
+      "limit": {
+        "first_failure": "flashlight",
+        "exception": "MemoryError",
+        "reserve_at": "resistor_clock"
+      },
       "launch_ms": {
         "n": 3,
         "min": 20,
-        "median": 31,
-        "max": 34
+        "median": 30,
+        "max": 33
       }
     }
   },
   "capacity_inferred": [],
+  "reboot": {
+    "launched": 3,
+    "failed": [
+      "About",
+      "Software",
+      "Stopclock"
+    ]
+  },
   "probe_overhead": {
     "stages_compared": 16,
-    "wall_ms_instrumented_minus_control": 6,
+    "wall_ms_instrumented_minus_control": 35,
     "free_bytes_instrumented_minus_control": 0
   },
   "repeat_variance": {
@@ -63,5 +78,5 @@
   },
   "n_repeats": 3,
   "missing_boot_stages": [],
-  "scope": "32-bit unix MicroPython under hardware stand-ins; driver/graphics stages unavailable or simulated, not measured. Launch ms is Rosetta/Docker-relative."
+  "scope": "32-bit unix MicroPython under hardware stand-ins; driver/graphics stages unavailable or simulated, not measured. Launch ms is Rosetta/Docker-relative. The capacity and reboot workload scripts carry their own bytecode on the heap, so their free bytes at boot are lower than the boot trace; only within-workload deltas and comparisons apply."
 }

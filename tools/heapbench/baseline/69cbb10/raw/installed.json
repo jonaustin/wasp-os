@@ -1,9 +1,0 @@
-{"text": "heapbench capacity workload: 32-bit unix MicroPython under stand-ins; mode=installed", "kind": "note", "t_ms": 314882629, "label": "workload:installed"}
-{"t_ms": 314882632, "stage": "interpreter", "free": 33072, "low": null, "status": "ok", "delta": null, "label": "workload:installed", "largest": 5728}
-{"largest": 5728, "stage": "graphics_fonts", "delta": 9696, "label": "workload:installed", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 314882636, "low": null, "status": "ok", "free": 23376}
-{"t_ms": 314882639, "stage": "manager", "free": 14288, "low": null, "status": "ok", "delta": 9088, "label": "workload:installed", "largest": 5728}
-{"t_ms": 314882651, "stage": "registered_defaults", "free": 6496, "low": null, "status": "ok", "delta": 7792, "label": "workload:installed", "largest": 5728}
-{"t_ms": 314882655, "stage": "restored_settings", "free": 5280, "low": null, "status": "ok", "delta": 1216, "label": "workload:installed", "largest": 3920}
-{"t_ms": 314882685, "stage": "first_face_draw", "free": 5248, "low": 16, "status": "ok", "delta": 32, "label": "workload:installed", "largest": 3376}
-{"t_ms": 314882687, "stage": "baseline_after_boot", "free": 5312, "low": null, "status": "ok", "delta": -64, "label": "workload:installed", "largest": 3408}
-{"text": "installed control: 49 .mpy on flash (79714 bytes) NOT registered; heap must equal the boot baseline", "t_ms": 314882689, "label": "workload:installed", "installed_bytes": 79714, "kind": "note", "enumeration_incomplete": false, "installed_mpys": 49}

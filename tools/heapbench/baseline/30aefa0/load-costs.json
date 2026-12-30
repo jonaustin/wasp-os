@@ -1,6 +1,6 @@
 [
   {
-    "t_ms": 314882848,
+    "t_ms": 318686674,
     "stage": "interpreter",
     "free": 37664,
     "low": null,
@@ -15,13 +15,13 @@
     "delta": 9696,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314882852,
+    "t_ms": 318686679,
     "low": null,
     "status": "ok",
     "free": 27968
   },
   {
-    "t_ms": 314882856,
+    "t_ms": 318686683,
     "stage": "manager",
     "free": 18752,
     "low": null,
@@ -31,7 +31,7 @@
     "largest": 16944
   },
   {
-    "t_ms": 314882868,
+    "t_ms": 318686694,
     "stage": "registered_defaults",
     "free": 11056,
     "low": null,
@@ -41,7 +41,7 @@
     "largest": 10462
   },
   {
-    "t_ms": 314882872,
+    "t_ms": 318686698,
     "stage": "restored_settings",
     "free": 9840,
     "low": null,
@@ -51,7 +51,7 @@
     "largest": 8480
   },
   {
-    "t_ms": 314882904,
+    "t_ms": 318686728,
     "stage": "first_face_draw",
     "free": 9808,
     "low": 0,
@@ -79,7 +79,7 @@
     "delta_launch": 1680
   },
   {
-    "t_ms": 314883166,
+    "t_ms": 318686983,
     "stage": "interpreter",
     "free": 37648,
     "low": null,
@@ -94,13 +94,13 @@
     "delta": 9696,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314883170,
+    "t_ms": 318686987,
     "low": null,
     "status": "ok",
     "free": 27952
   },
   {
-    "t_ms": 314883174,
+    "t_ms": 318686991,
     "stage": "manager",
     "free": 18736,
     "low": null,
@@ -110,7 +110,7 @@
     "largest": 16928
   },
   {
-    "t_ms": 314883185,
+    "t_ms": 318687002,
     "stage": "registered_defaults",
     "free": 11040,
     "low": null,
@@ -120,7 +120,7 @@
     "largest": 10447
   },
   {
-    "t_ms": 314883189,
+    "t_ms": 318687006,
     "stage": "restored_settings",
     "free": 9824,
     "low": null,
@@ -130,7 +130,7 @@
     "largest": 8464
   },
   {
-    "t_ms": 314883219,
+    "t_ms": 318687037,
     "stage": "first_face_draw",
     "free": 9792,
     "low": 16,
@@ -158,7 +158,7 @@
     "delta_launch": 2832
   },
   {
-    "t_ms": 314883479,
+    "t_ms": 318687291,
     "stage": "interpreter",
     "free": 37664,
     "low": null,
@@ -173,13 +173,13 @@
     "delta": 9696,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314883483,
+    "t_ms": 318687295,
     "low": null,
     "status": "ok",
     "free": 27968
   },
   {
-    "t_ms": 314883487,
+    "t_ms": 318687299,
     "stage": "manager",
     "free": 18752,
     "low": null,
@@ -189,7 +189,7 @@
     "largest": 16944
   },
   {
-    "t_ms": 314883498,
+    "t_ms": 318687311,
     "stage": "registered_defaults",
     "free": 11056,
     "low": null,
@@ -199,7 +199,7 @@
     "largest": 10462
   },
   {
-    "t_ms": 314883502,
+    "t_ms": 318687315,
     "stage": "restored_settings",
     "free": 9904,
     "low": null,
@@ -209,7 +209,7 @@
     "largest": 8544
   },
   {
-    "t_ms": 314883533,
+    "t_ms": 318687345,
     "stage": "first_face_draw",
     "free": 9872,
     "low": 0,
@@ -237,7 +237,7 @@
     "delta_launch": 1040
   },
   {
-    "t_ms": 314883751,
+    "t_ms": 318687530,
     "stage": "interpreter",
     "free": 37648,
     "low": null,
@@ -252,13 +252,13 @@
     "delta": 9696,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314883755,
+    "t_ms": 318687534,
     "low": null,
     "status": "ok",
     "free": 27952
   },
   {
-    "t_ms": 314883759,
+    "t_ms": 318687538,
     "stage": "manager",
     "free": 18736,
     "low": null,
@@ -268,7 +268,7 @@
     "largest": 16928
   },
   {
-    "t_ms": 314883770,
+    "t_ms": 318687549,
     "stage": "registered_defaults",
     "free": 11040,
     "low": null,
@@ -278,7 +278,7 @@
     "largest": 10447
   },
   {
-    "t_ms": 314883774,
+    "t_ms": 318687553,
     "stage": "restored_settings",
     "free": 9824,
     "low": null,
@@ -288,7 +288,7 @@
     "largest": 8464
   },
   {
-    "t_ms": 314883805,
+    "t_ms": 318687583,
     "stage": "first_face_draw",
     "free": 9792,
     "low": 16,
@@ -316,7 +316,7 @@
     "delta_launch": 2608
   },
   {
-    "t_ms": 314884016,
+    "t_ms": 318687779,
     "stage": "interpreter",
     "free": 37664,
     "low": null,
@@ -331,13 +331,13 @@
     "delta": 9696,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314884020,
+    "t_ms": 318687784,
     "low": null,
     "status": "ok",
     "free": 27968
   },
   {
-    "t_ms": 314884024,
+    "t_ms": 318687788,
     "stage": "manager",
     "free": 18752,
     "low": null,
@@ -347,7 +347,7 @@
     "largest": 16944
   },
   {
-    "t_ms": 314884035,
+    "t_ms": 318687799,
     "stage": "registered_defaults",
     "free": 11056,
     "low": null,
@@ -357,7 +357,7 @@
     "largest": 10462
   },
   {
-    "t_ms": 314884039,
+    "t_ms": 318687803,
     "stage": "restored_settings",
     "free": 9840,
     "low": null,
@@ -367,7 +367,7 @@
     "largest": 8480
   },
   {
-    "t_ms": 314884070,
+    "t_ms": 318687834,
     "stage": "first_face_draw",
     "free": 9808,
     "low": 0,
@@ -395,7 +395,7 @@
     "delta_launch": 976
   },
   {
-    "t_ms": 314884347,
+    "t_ms": 318688113,
     "stage": "interpreter",
     "free": 37648,
     "low": null,
@@ -410,13 +410,13 @@
     "delta": 9696,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 314884351,
+    "t_ms": 318688117,
     "low": null,
     "status": "ok",
     "free": 27952
   },
   {
-    "t_ms": 314884355,
+    "t_ms": 318688121,
     "stage": "manager",
     "free": 18736,
     "low": null,
@@ -426,7 +426,7 @@
     "largest": 16928
   },
   {
-    "t_ms": 314884367,
+    "t_ms": 318688132,
     "stage": "registered_defaults",
     "free": 11040,
     "low": null,
@@ -436,7 +436,7 @@
     "largest": 10447
   },
   {
-    "t_ms": 314884371,
+    "t_ms": 318688136,
     "stage": "restored_settings",
     "free": 9824,
     "low": null,
@@ -446,7 +446,7 @@
     "largest": 8464
   },
   {
-    "t_ms": 314884402,
+    "t_ms": 318688166,
     "stage": "first_face_draw",
     "free": 9792,
     "low": 16,

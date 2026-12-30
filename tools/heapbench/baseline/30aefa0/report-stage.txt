@@ -1,0 +1,55 @@
+Stage / app                         Delta B      Free B    Largest B       Low B
+--------------------------------------------------------------------------------
+interpreter                             n/a       39456        37248         n/a
+drivers (unavail)                       n/a         n/a          n/a         n/a
+graphics_fonts (sim)                  +9696       29760        27152         n/a
+manager                               +9088       20672        18880         n/a
+registered_defaults                   +8144       12528        11911         n/a
+restored_settings                     +1216       11312         9952         n/a
+first_face_draw                         +32       11280         9424          16
+face_switch to                          +96        4336         2704           0
+face_switch back                          0        4336         2240         n/a
+lifecycle:shared_import               +1744        2592         1232         n/a
+stopwatch frz enable                   +928        3520         2496         n/a
+stopwatch frz launch                      0        3520         1456           0
+stopwatch frz exit                      -16        3536         2368         n/a
+stopwatch frz disable                   +16        3520         2496         n/a
+stopwatch frz enable2                  +144        3376         1920         n/a
+stopwatch frz launch2                     0        3376         1608           0
+stopwatch frz exit2                     -16        3392         1648         n/a
+stopwatch frz disable2                  +16        3376         2316         n/a
+stopwatch frz enable3                     0        3376         1872         n/a
+stopwatch frz launch3                     0        3376         1552           0
+stopwatch frz exit3                     -16        3392         1648         n/a
+stopwatch frz disable3                  +16        3376         2288         n/a
+stopwatch upl enable                  +1872        2576          976         n/a
+stopwatch upl origin                    +48        2528         1280         n/a
+stopwatch upl launch                    -16        2544          672           0
+stopwatch upl exit                      -16        2560         1280         n/a
+stopwatch upl disable                   +16        2544         1280         n/a
+stopwatch upl enable2 (fail:Mem)        +64        2480          432         n/a
+terminal frz enable                    +832        3616         2496         n/a
+terminal frz launch                    +480        3136         2016           0
+terminal frz exit                         0        3136          976         n/a
+terminal frz disable                    +16        3120         2016         n/a
+terminal frz enable2                   -320        3440         1552         n/a
+terminal frz launch2                   +480        2960         1872           0
+terminal frz exit2                      -16        2976         1872         n/a
+terminal frz disable2                   +16        2960         1872         n/a
+terminal frz enable3                   -480        3440         1552         n/a
+terminal frz launch3                   +480        2960         1616           0
+terminal frz exit3                      -16        2976         1680         n/a
+terminal frz disable3                   +16        2960         1680         n/a
+terminal upl enable                   +2016        2432          800         n/a
+terminal upl origin                     +48        2384         1136         n/a
+terminal upl launch                    +464        1920          656           0
+terminal upl exit                         0        1920          656         n/a
+terminal upl disable                    +16        1904          656         n/a
+terminal upl enable2 (fail:Mem)       -1856        3760         1232         n/a
+About reboot (fail:Attr)                n/a         n/a          n/a         n/a
+Calc reboot                            +480        4656         3296           0
+Heart reboot                          +1280        3376          672           0
+Settings reboot                       -1248        4624         3296          16
+Software reboot (fail:Mem)              n/a         n/a          n/a         n/a
+Stopclock reboot (fail:Attr)            n/a         n/a          n/a         n/a
+scope: 32-bit unix under stand-ins; drivers n/a, graphics simulated
