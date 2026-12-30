@@ -10,7 +10,7 @@ module from ``sys.modules`` alone left that attribute behind, so the package
 kept the module and its class alive after the instance had left the ring: at
 boot, when the saved settings drop a default application; through
 ``unregister()``; and through the Software app's switch-off.  On the 32-bit
-emulator that held 528 B for Timer and 848 B for Alarm.
+emulator that held 592 B for Timer and 848 B for Alarm.
 
 These tests run the real :py:class:`wasp.Manager` on the fake hardware of
 ``test_lifecycle`` and check the references and the behaviour: nothing of a
@@ -18,8 +18,8 @@ dropped built-in stays reachable, an enabled application keeps working once
 its module is released (alarms and running timers), failed loads release what
 they bound, and an application another one imports (Week Clock imports Clock)
 keeps working when the other is switched off, in either load order.  Bytes
-are not measured here: the simulator is CPython, and the emulator evidence is
-the heapbench baseline under ``tools/heapbench/baseline/``.
+are not measured here: the simulator is CPython, and the emulator figures
+come from the tracked baseline reports ``docs/ARCHITECTURE.md`` cites.
 """
 
 import gc

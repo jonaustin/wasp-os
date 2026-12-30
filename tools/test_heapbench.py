@@ -1063,7 +1063,11 @@ def test_baseline_measurements_hold_together():
             for r in profiler.parse_trace(trace.read_text()):
                 if r.get('largest') is not None:
                     assert r['largest'] % profiler.GC_BLOCK == 0
-                    assert r['largest'] <= r['free']
+                    # A failed restore record carries no free reading of its
+                    # own; the allocator report before it still names the
+                    # largest run, so compare only when the record has one.
+                    if r.get('free') is not None:
+                        assert r['largest'] <= r['free']
 
 
 def test_baseline_lifecycle_cycles_complete_and_release():

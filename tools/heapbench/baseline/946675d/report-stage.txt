@@ -1,0 +1,71 @@
+Stage / app                         Delta B      Free B    Largest B       Low B
+--------------------------------------------------------------------------------
+interpreter                             n/a       39520        37792         n/a
+drivers (unavail)                       n/a         n/a          n/a         n/a
+graphics_fonts (sim)                  +9776       29744        27536         n/a
+manager                               +9040       20704        19264         n/a
+registered_defaults                   +7648       13056        12416         n/a
+restored_settings                     -1376       14432        10736         n/a
+first_face_draw                        +336       14096        10736           0
+face_switch to Terminal               +1136       12112         9456           0
+face_switch back WeekClock             -768       12880         9456           0
+lifecycle:shared_import               +1552       11328         7520         n/a
+stopwatch frz enable                   +624       12352         9440         n/a
+stopwatch frz launch                      0       12352         6640           0
+stopwatch frz exit                      -32       12384         9440         n/a
+stopwatch frz disable                  -592       12976         9440         n/a
+stopwatch frz enable2                  +656       12320         9440         n/a
+stopwatch frz launch2                     0       12320         6608           0
+stopwatch frz exit2                     -32       12352         9440         n/a
+stopwatch frz disable2                 -592       12944         9440         n/a
+stopwatch frz enable3                  +624       12320         9440         n/a
+stopwatch frz launch3                     0       12320         6608          16
+stopwatch frz exit3                     -32       12352         9440         n/a
+stopwatch frz disable3                 -592       12944         9440         n/a
+stopwatch upl enable                  +1408       11600         9440         n/a
+stopwatch upl origin                    +16       11584         9440         n/a
+stopwatch upl launch                    -16       11600         5824          16
+stopwatch upl exit                      -32       11632         9440         n/a
+stopwatch upl disable                 -1376       13008         9440         n/a
+stopwatch upl enable2                 +1440       11568         9440         n/a
+stopwatch upl origin2                   +16       11552         9440         n/a
+stopwatch upl launch2                   -16       11568         5792          16
+stopwatch upl exit2                     -32       11600         9440         n/a
+stopwatch upl disable2                -1376       12976         9440         n/a
+stopwatch upl enable3                 +1408       11568         9440         n/a
+stopwatch upl origin3                   +16       11552         9440         n/a
+stopwatch upl launch3                   -16       11568         5792           0
+stopwatch upl exit3                     -32       11600         9440         n/a
+stopwatch upl disable3                -1376       12976         9440         n/a
+terminal frz enable                    +512       12480         9440         n/a
+terminal frz launch                    +480       12000         9440           0
+terminal frz exit                       -16       12016         9440         n/a
+terminal frz disable                   -976       12992         9440         n/a
+terminal frz enable2                   +560       12432         9440         n/a
+terminal frz launch2                   +480       11952         9440           0
+terminal frz exit2                      -32       11984         9440         n/a
+terminal frz disable2                  -976       12960         9440         n/a
+terminal frz enable3                   +528       12432         9440         n/a
+terminal frz launch3                   +480       11952         9440           0
+terminal frz exit3                      -32       11984         9440         n/a
+terminal frz disable3                  -976       12960         9440         n/a
+terminal upl enable                   +1552       11472         9440         n/a
+terminal upl origin                     +16       11456         9440         n/a
+terminal upl launch                    +464       10992         5888           0
+terminal upl exit                       -16       11008         5888         n/a
+terminal upl disable                  -2016       13024         9440         n/a
+terminal upl enable2                  +1600       11424         9440         n/a
+terminal upl origin2                    +16       11408         9440         n/a
+terminal upl launch2                   +464       10944         9440           0
+terminal upl exit2                      -32       10976         9184         n/a
+terminal upl disable2                 -2016       12992         9440         n/a
+terminal upl enable3                  +1568       11424         9440         n/a
+terminal upl origin3                    +16       11408         9440         n/a
+terminal upl launch3                   +592       10816         5136           0
+terminal upl exit3                      -32       10848         5184         n/a
+terminal upl disable3                 -2016       12864         8752         n/a
+About reboot                           +304       13568        11088          16
+Calc reboot                             -64       13632        11088          16
+Settings reboot                           0       13632        11088           0
+Software reboot                       +6080        7552          752           0
+scope: 32-bit unix under stand-ins; drivers n/a, graphics simulated

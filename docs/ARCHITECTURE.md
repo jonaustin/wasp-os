@@ -92,12 +92,25 @@ it is loaded. To leave the most RAM for uploads, keep applications frozen but
 drop their `quick_ring` and `auto_load` settings, and enable them in the
 Software app when needed.
 
+`Manager.register()` imports an application, constructs it, and then drops the
+module from `sys.modules` and from its parent package (`apps.user.<name>`),
+where the import had also bound it. A built-in application that is switched
+off, whether in the Software app, through `unregister()`, or by saved settings
+that leave a default application out at boot, therefore gives back its module
+as well as its instance. An enabled instance keeps its own class and module
+globals alive, which is why its alarms and timers keep running, and why a
+module another application imports for its own use (Week Clock imports Clock)
+stays as long as that application does: such imports are not evicted, so
+`apps.user.clock` remains in `sys.modules` after Week Clock loads until Clock
+itself is registered. Uploaded applications import as top-level modules and
+have no parent package to release.
+
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application
 loaded -- measured with the ``heapbench``
 profiler ({ref}`heapbench <heapbench>`) on a 32-bit MicroPython with the
 watch's 42.5 KB heap and the same OS frozen into the image. A driver-less boot
-leaves 20704 B free after the manager loads and 12368 B after the checked-in
+leaves 20704 B free after the manager loads and 14096 B after the checked-in
 ``wasp.toml``'s auto-loaded apps, saved settings and first watch face.
 
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |

@@ -1,0 +1,6 @@
+Set         Enabled Usable First failure                               Launch ms
+--------------------------------------------------------------------------------
+frozen           19     10 weather (MemoryError) [26 left]                 24-25
+uploaded          8      8 template (MemoryError) [39 left]                20-22
+Fixed test set: compare runs only, not a limit for a watch. Usable: also
+relaunched, and again after a restart. Ranges cover every repeat.
