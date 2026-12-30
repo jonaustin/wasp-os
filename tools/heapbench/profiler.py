@@ -381,12 +381,12 @@ def _note_failure(s, rec):
         s['exhausted'] = True
 
 
-def render_capacity_view(records, width=80, launch_ms=None):
+def render_capacity_view(records, width=80, ranges=None):
     """Render the capacity view. Returns (text, sets).
 
     Columns are joined with a single space so adjacent counts never run
-    together; widths plus separators sum to ``width`` (80). ``launch_ms`` maps a
-    set to text shown instead of its median, for a range over several runs.
+    together; widths plus separators sum to ``width`` (80). ``ranges`` maps a
+    set to its (enabled, usable, launch ms) text over several runs.
     """
     sets = compute_capacity(records)
 
@@ -428,9 +428,9 @@ def render_capacity_view(records, width=80, launch_ms=None):
                 fail_text += ' [{} left]'.format(s['not_attempted'])
         fail_text = fail_text[:fail_w]
         ms = s['launch_ms']
-        ms_text = (launch_ms or {}).get(form) or (
-            str(ms['median']) if ms else 'n/a')
-        lines.append(fmt([s['set'], s['enabled'], s['usable'],
+        enabled, usable, ms_text = (ranges or {}).get(form) or (
+            s['enabled'], s['usable'], ms['median'] if ms else 'n/a')
+        lines.append(fmt([s['set'], enabled, usable,
                           fail_text, ms_text]))
     return '\n'.join(lines), sets
 

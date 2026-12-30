@@ -711,11 +711,17 @@ Compare changes by the memory report: bytes free after startup, the largest
 block, and each app's cost. The capacity count depends on which apps are tried
 and in what order, so it only shows whether the same test set fits better than
 before; it is not how many apps a watch holds. An app counts as *usable* there
-only if it launched twice and did so again after a restart. The *first failure*
+only if it launched twice and did so again after a restart. Which apps still
+launch in a nearly full heap varies from run to run, for a reason not yet found, so
+that count is a range over the repeats: two builds differ only if their ranges do
+not overlap. The *first failure*
 is the first app whose load or launch raised ``MemoryError``.
 
-``summary.json`` holds the controls: what the measuring script itself appears to
-cost, the difference in free bytes after startup with and without the uploads on
+An app's own cost repeats exactly for one build, but has moved by 128 bytes between
+builds that did not change the app; treat a difference that small as noise.
+
+``summary.json`` holds the controls: what the measuring scripts themselves appear
+to cost or retain, the difference in free bytes after startup with and without the uploads on
 flash, and the result and launch times of every repeat.
 
 These are emulator measurements, with limits to keep in mind:

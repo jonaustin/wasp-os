@@ -50,7 +50,8 @@ FILLER_PAD_STEP = 96
 
 # The count depends on which apps are tried and in what order.
 CAPACITY_NOTE = ('Fixed test set: compare runs only, not a limit for a watch. '
-                 'Usable: also\nrelaunched, and again after a restart.')
+                 'Usable: also\nrelaunched, and again after a restart. '
+                 'Ranges cover every repeat.')
 
 
 sys.path.insert(0, HERE)
@@ -430,8 +431,8 @@ def run_trace(out_dir, script, args, dest, apps=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Reproduce the heapbench baseline.')
-    ap.add_argument('--repeats', type=int, default=3,
-                    help='repeat runs for variance (default 3)')
+    ap.add_argument('--repeats', type=int, default=10,
+                    help='repeat runs for variance (default 10)')
     ap.add_argument('--config', default='baseline',
                     help='build config label (folded into the cache key)')
     ap.add_argument('--out', default=None,
@@ -736,14 +737,9 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
     runs = {form: _capacity_runs(rows) for form, rows in capacity.items()}
     cap_text, sets = profiler.render_capacity_view(
         capacity['frozen'][0] + capacity['uploaded'][0],
-        launch_ms={form: '%d-%d' % (r['median_launch_ms_min'],
-                                    r['median_launch_ms_max'])
-                   for form, r in runs.items()})
-    cap_text += '\n' + '\n'.join(
-        '%s: %d runs, %s' % (form, len(r['runs']),
-                             'same result' if r['same_result']
-                             else 'RESULTS DIFFER')
-        for form, r in runs.items())
+        ranges={form: [_range(r[key]) for key in (
+            'enabled', 'usable', 'median_launch_ms')]
+                for form, r in runs.items()})
     _write(os.path.join(out_dir, 'report-capacity.txt'),
            cap_text + '\n' + CAPACITY_NOTE + '\n')
     print('\n\n'.join((memory_text, stage_text, cap_text, CAPACITY_NOTE)))
@@ -838,15 +834,19 @@ def _capacity_runs(rows):
             if r.get('attempt') in ('cold', 'warm') and r['status'] == 'ok':
                 launches.setdefault('%s %s' % (r['app'], r['attempt']),
                                     []).append(r['launch_ms'])
-    medians = [r['launch_ms']['median'] for r in runs if r['launch_ms']]
-    results = [{k: v for k, v in r.items() if k != 'launch_ms'} for r in runs]
-    return {
-        'runs': runs,
-        'same_result': all(r == results[0] for r in results),
-        'median_launch_ms_min': min(medians),
-        'median_launch_ms_max': max(medians),
-        'launch_ms_by_app': launches,
-    }
+    out = {'runs': runs, 'launch_ms_by_app': launches}
+    for key, values in (
+            ('enabled', [r['enabled'] for r in runs]),
+            ('usable', [r['usable'] for r in runs]),
+            ('median_launch_ms', [r['launch_ms']['median'] for r in runs
+                                  if r['launch_ms']] or [None])):
+        out[key] = [min(values), max(values)]
+    return out
+
+
+def _range(low_high):
+    low, high = low_high
+    return str(low) if low == high else '%s-%s' % (low, high)
 
 
 def _installed_only(load):

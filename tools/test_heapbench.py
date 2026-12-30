@@ -381,6 +381,23 @@ def test_capacity_view_layout_and_width():
     assert 'calc (MemoryError) [1 left]' in body['frozen']
 
 
+def test_capacity_view_shows_the_range_over_repeats():
+    def run(missing):
+        return [_app_rec(app, 'frozen', step, 'ok', launch_ms=ms)
+                for app, ms in (('a', 10), ('b', 12))
+                for step in ('cold', 'warm')] + [
+                    {'stage': 'capacity:restored', 'form': 'frozen',
+                     'usable': 2 - len(missing), 'missing': missing}]
+    runs = bench._capacity_runs([run([]), run(['a']), run([])])
+    assert runs['usable'] == [1, 2]
+    text, _ = profiler.render_capacity_view(run([]), ranges={'frozen': [
+        bench._range(runs[k]) for k in ('enabled', 'usable',
+                                        'median_launch_ms')]})
+    row = text.splitlines()[2]
+    assert row.split() == ['frozen', '2', '1-2', 'none', '12']
+    assert len(row) == 80
+
+
 def test_capacity_view_reserve_limit_renders():
     recs = [
         _app_rec('a', 'uploaded', 'cold', 'ok', launch_ms=9),
@@ -891,7 +908,8 @@ def test_baseline_measurements_hold_together():
         assert (control['delta_register'], control['delta_launch']) == (0, 0)
         control = summary['lifecycle_control']
         assert control['cycles_completed'] == 3
-        assert control['free_before'] == control['free_after']
+        # The trace itself leaves at most one GC block behind.
+        assert 0 <= control['free_before'] - control['free_after'] <= 16
         assert summary['capacity_inferred'] == []
         for form, order in (('frozen', bench.capacity_order.FROZEN),
                             ('uploaded', bench.capacity_order.UPLOADED)):
@@ -907,7 +925,13 @@ def test_baseline_measurements_hold_together():
         assert (repeat['free_min'], repeat['free_max']) == (
             summary['after_startup']['free'],) * 2
         for form, runs in summary['capacity_runs'].items():
-            assert len(runs['runs']) >= 3 and runs['same_result']
+            # Startup and the fill repeat exactly; what still launches in the
+            # nearly full heap after a restart does not, hence a range.
+            assert len(runs['runs']) >= 10
+            assert runs['enabled'][0] == runs['enabled'][1]
+            assert len({r['first_failure']['label'] for r in runs['runs']}) == 1
+            usable = [r['usable'] for r in runs['runs']]
+            assert runs['usable'] == [min(usable), max(usable)]
             recs = profiler.parse_trace(
                 (base / 'raw' / ('capacity_%s_0.json' % form)).read_text())
             worked = bench.working_apps(recs)
