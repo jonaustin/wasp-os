@@ -548,7 +548,9 @@ def _bench_src():
 
 
 def test_lifecycle_probes_callbacks_shared_import_and_origin():
-    src = _target_src('trace_lifecycle.py')
+    # The trace logic lives in the frozen lifecycle_lib module; the uploaded
+    # trace_lifecycle.py is a thin entry point (test_lifecycle_entry_point_is_thin).
+    src = _target_src('lifecycle_lib.py')
     # Callbacks: the manager's _alarms queue is inspected for a bound
     # reference, so a retained callback is a known reference, not a guess.
     assert 'alarms_referencing_inst' in src
@@ -565,7 +567,7 @@ def test_lifecycle_probes_callbacks_shared_import_and_origin():
 
 
 def test_lifecycle_and_bench_run_fresh_process_per_case():
-    src = _target_src('trace_lifecycle.py')
+    src = _target_src('lifecycle_lib.py')
     assert '--case' in src and '--overview' in src
     bench = _bench_src()
     assert '--case' in bench and '--overview' in bench
@@ -575,7 +577,7 @@ def test_lifecycle_and_bench_run_fresh_process_per_case():
 
 
 def test_lifecycle_releases_instance_between_cycles():
-    src = _target_src('trace_lifecycle.py')
+    src = _target_src('lifecycle_lib.py')
     # The trace must not hold the app instance across cycles.  A lingering
     # reference retained an uploaded app's .mpy bytecode and failed the next
     # cycle's re-import with MemoryError -- a trace artifact, not OS
@@ -602,6 +604,25 @@ def test_lifecycle_releases_instance_between_cycles():
     # The old leaking pattern -- an explicit for-loop binding the instance to
     # a function-scoped name that outlived the loop -- is gone.
     assert 'for a in list(system.launcher_ring)' not in src
+
+
+def test_lifecycle_entry_point_is_thin():
+    # The uploaded entry point must stay thin: all trace logic lives in the
+    # frozen lifecycle_lib module so the probe's own bytecode stays off the
+    # heap it measures.  Inlining it back would reintroduce the ~7 KB footprint
+    # that fragmented the heap and failed uploaded cycles before the fix.
+    entry = _target_src('trace_lifecycle.py')
+    assert 'import lifecycle_lib' in entry
+    assert 'lifecycle_lib.main()' in entry
+    assert 'def run_cycle' not in entry
+    assert 'def main' not in entry
+    # The retention proxy format labels the retained delta and the free-after
+    # separately and carries the verdict.  A prior version passed free-after
+    # into the delta slot and dropped the message.
+    lib = _target_src('lifecycle_lib.py')
+    assert 'retained {} B' in lib
+    assert 'free after {} B' in lib
+    assert 'heap did not return' in lib and 'nothing retained' in lib
 
 
 def test_workload_origin_rejects_inherited_module_globals():
@@ -759,16 +780,13 @@ def test_integration_reenable_not_failed_by_trace_reference():
     # If the trace still held the instance the frozen re-enable would be failed
     # by that retained reference too; it must complete every cycle.
     #
-    # The uploaded case runs the same code against heap-copied bytecode.  On
-    # this constrained baseline an uploaded re-enable can still fail: copying
-    # the .mpy each cycle plus the probe's own per-cycle instrumentation
-    # fragment the heap below the next import's largest free run.  That is
-    # measurement footprint, not the trace holding a reference -- the frozen
-    # case above rules that out; a lighter probe completes these same cycles,
-    # so the limit is not inherent to uploaded apps.  The trace must run to
-    # completion and record that honestly: a failed cycle is a recorded
-    # failure, and the retention proxy is still emitted with the cycles it
-    # completed.
+    # The uploaded case runs the same code against heap-copied bytecode.  With
+    # the trace logic frozen into the image (lifecycle_lib), the uploaded
+    # entry point no longer puts its own ~7 KB of bytecode on the heap it
+    # measures -- that footprint is what used to fragment the heap below the
+    # second cycle's import.  So every uploaded cycle must now complete: if the
+    # trace held the instance, or the probe footprint returned, this fails with
+    # MemoryError exactly as the pre-fix baseline did.
     def run_case(form):
         fixture_script = _FIXTURE / 'trace_lifecycle.py'
         original = (fixture_script.read_bytes()
@@ -816,18 +834,38 @@ def test_integration_reenable_not_failed_by_trace_reference():
         'frozen re-enable failed -- the trace holds a reference across '
         'cycles: %s' % [(e.get('stage'), e.get('exception')) for e in bad])
 
-    # Uploaded: same trace code, heap-copied bytecode.  It must run to
-    # completion and record each cycle honestly; the retention proxy is emitted
-    # even when a cycle failed, carrying the cycles actually completed.
+    # Uploaded: the same trace code, heap-copied bytecode.  Every cycle must
+    # complete now that the trace logic is frozen; a failed cycle means the
+    # trace holds a reference or the probe footprint returned.
     up = run_case('uploaded')
     assert up.returncode == 0, up.stderr
     u_recs = trace_records(up)
     u_en = [r for r in u_recs
             if str(r.get('stage', '')).endswith(':enable')]
-    assert u_en, 'uploaded: no enable checkpoints; trace:\n%s' % up.stdout
-    assert all(e.get('status') in ('ok', 'failed') for e in u_en), (
-        'uploaded: an enable cycle was neither ok nor recorded as failed')
+    assert len(u_en) == 3, (
+        'uploaded: expected 3 enable cycles, got %d; trace:\n%s'
+        % (len(u_en), up.stdout))
+    bad_up = [e for e in u_en if e.get('status') != 'ok']
+    assert not bad_up, (
+        'uploaded re-enable failed -- the trace holds a reference or the probe '
+        'footprint returned: %s'
+        % [(e.get('stage'), e.get('exception')) for e in bad_up])
+    # The retention proxy must label the retained delta and the free-after
+    # correctly and carry the retention verdict.  A prior baseline mislabelled
+    # free-after as the delta and dropped the message.
     proxy = [r for r in u_recs if r.get('retention_proxy')]
     assert proxy, 'uploaded: retention proxy not emitted'
-    assert 'cycles_completed' in proxy[0], (
-        'uploaded: retention proxy lacks cycles_completed')
+    p = proxy[0]
+    assert p.get('cycles_completed') == 3, (
+        'uploaded: retention proxy cycles_completed=%r'
+        % p.get('cycles_completed'))
+    text = p.get('text', '')
+    pre, post = p.get('free_before'), p.get('free_after')
+    assert pre is not None and post is not None, (
+        'uploaded: proxy lacks free_before/free_after')
+    assert ('retained %d B' % (pre - post)) in text, (
+        'uploaded: proxy text mislabels the retained delta: %r' % text)
+    assert ('free after %d B' % post) in text, (
+        'uploaded: proxy text mislabels free-after: %r' % text)
+    assert ('heap did not return' in text or 'nothing retained' in text), (
+        'uploaded: proxy text lacks the retention verdict: %r' % text)
