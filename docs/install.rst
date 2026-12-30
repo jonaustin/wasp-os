@@ -682,12 +682,12 @@ target, which takes a few minutes; later runs reuse the cache under
 
 This derives the heap limit from the checked-in PineTime linker scripts,
 builds the 32-bit target, boots the OS under hardware stand-ins, and runs the
-boot, app-lifecycle, capacity and load-cost measurements over several
-repeats. It prints
-three 80-column reports -- the bytes free after startup and what each app takes
-of them, heap use per boot stage, and a fixed capacity test -- and writes those, the raw traces, a summary and
-provenance (revisions, configuration, emitter and freeze flags) to an output
-directory, ``tools/heapbench/baseline/<rev>`` by default; build artifacts and
+boot, app-lifecycle, capacity and load-cost measurements. It prints three
+80-column reports -- the bytes free after startup and what each app takes of
+them, heap use per boot stage, and a fixed capacity test -- and writes those,
+the raw traces, a summary and provenance (revisions, configuration, emitter
+and freeze flags) to an output directory, ``tools/heapbench/baseline/<rev>`` by
+default; build artifacts and
 intermediates are cached under ``build-heapbench/``. Pass ``--no-build`` to
 reuse an existing target, or ``--out DIR`` to write elsewhere. The steps also
 run alone: ``tools/heapbench/derive_heap_size.sh`` derives the heap limit from
@@ -710,9 +710,9 @@ during the step; the mark resets per step, so it is not cumulative.
 Compare changes by the memory report: bytes free after startup, the largest
 block, and each app's cost. The capacity count depends on which apps are tried
 and in what order, so it only shows whether the same test set fits better than
-before; it is not how many apps a watch holds. Its *first failure* is the first app whose load raised
-``MemoryError``; an app installed but not enabled costs nothing, which the run
-confirms against the boot baseline.
+before; it is not how many apps a watch holds. Its *first failure* is the first
+app whose load or launch raised ``MemoryError``. An app installed but not
+enabled costs nothing, which the run confirms against the boot baseline.
 
 These are emulator measurements, with limits to keep in mind:
 

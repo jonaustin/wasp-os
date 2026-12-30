@@ -1,0 +1,12 @@
+{
+  "face": "apps.user.week_clock.WeekClockApp",
+  "apps": [
+    "apps.user.calculator.CalculatorApp",
+    "apps.user.heart.HeartApp",
+    "apps.user.stopwatch.StopwatchApp"
+  ],
+  "brightness": 5,
+  "notify_level": 2,
+  "units": "metric",
+  "bluetooth": true
+}

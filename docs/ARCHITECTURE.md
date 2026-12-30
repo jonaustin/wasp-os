@@ -93,17 +93,18 @@ drop their `quick_ring` and `auto_load` settings, and enable them in the
 Software app when needed.
 
 As a guide, the table gives the heap cost of loading an application -- the
-bytes the GC heap retains across the load -- measured with the ``heapbench``
+bytes the GC heap retains across the load, with no other user application
+loaded -- measured with the ``heapbench``
 profiler ({ref}`heapbench <heapbench>`) on a 32-bit MicroPython with the
 watch's 42.5 KB heap and the same OS frozen into the image. A driver-less boot
-leaves 20672 B free after the manager loads and 11280 B after the checked-in
+leaves 20640 B free after the manager loads and 11248 B after the checked-in
 ``wasp.toml``'s auto-loaded apps, saved settings and first watch face.
 
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
-| Terminal    | 624 B  | 1648 B          | 1716 B      |
-| Calculator  | 464 B  | 1904 B          | 1746 B      |
-| Pixel Clock | 768 B  | 2736 B          | 2407 B      |
+| Terminal    | 736 B  | 1728 B          | 1716 B      |
+| Calculator  | 592 B  | 1904 B          | 1746 B      |
+| Pixel Clock | 880 B  | 2720 B          | 2407 B      |
 
 A frozen application's bytecode lives in the image, not on the heap
 (``do_execute_proto_fun``, ``micropython/py/builtinimport.c``), so its cost is
@@ -116,8 +117,8 @@ Each row is *retained* bytes, not peak: free bytes before the load minus free
 bytes after it settles, so transient allocations are not counted. The stage
 view reports each checkpoint's *largest contiguous free GC run* (``Largest B``),
 because a large allocation can fail on a fragmented heap even when total free
-looks sufficient; the capacity view records, per set, the first app to hit such
-a limit.
+looks sufficient. The capacity view's count depends on its fixed set and order
+of applications: use it to compare two builds, not as a limit for a watch.
 These are emulator values, not the watch's: its drivers, 8 KB C stack and
 native-code layout (frozen with ``-march=armv7m``,
 ``wasp/boards/nrf52832/common.mk``; native function data tracked,

@@ -1,0 +1,5 @@
+Set         Enabled Usable First failure                               Launch ms
+--------------------------------------------------------------------------------
+frozen           18     17 calculator (MemoryError) [30 left]                 26
+uploaded          8      8 dual_clock (MemoryError) [40 left]                 25
+fixed test set, smallest file first: compare runs only, not a limit for a watch
