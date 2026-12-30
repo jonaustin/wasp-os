@@ -398,43 +398,35 @@ def test_capacity_view_empty_trace_does_not_crash():
 
 
 # --------------------------------------------------------------------------
-# Load-cost table (the ARCHITECTURE guide view)
+# Memory view (the headline report)
 # --------------------------------------------------------------------------
-def _lc(app, form, delta, mpy):
-    return {'stage': 'loadcost:' + form, 'status': 'ok', 'app': app,
-            'form': form, 'delta_register': delta, 'mpy_bytes': mpy}
-
-
-def test_render_loadcost_table():
-    recs = [
-        _lc('terminal', 'frozen', 624, None),
-        _lc('terminal', 'uploaded', 1776, 1716),
-        _lc('calculator', 'frozen', 464, None),
-        _lc('calculator', 'uploaded', 1904, 1746),
-        _lc('pixel_clock', 'frozen', 768, None),
-        _lc('pixel_clock', 'uploaded', 2736, 2407),
-    ]
-    text, by = bench._render_loadcost(recs)
+def test_render_memory_view():
+    def cost(app, form, on, opened, **extra):
+        return dict({'app': app, 'form': form, 'status': 'ok',
+                     'delta_register': on, 'delta_launch': opened}, **extra)
+    text = bench._render_memory(
+        [_rec('first_face_draw', 11280, largest=9424)],
+        [cost('terminal', 'frozen', 624, 1088),
+         cost('terminal', 'uploaded', 1648, 2240),
+         cost('calc', 'frozen', 464, 480),
+         cost('calc', 'uploaded', 1904, 0, launch_exception='MemoryError'),
+         cost('big', 'frozen', 900, 0, launch_exception='AttributeError'),
+         {'app': 'big', 'form': 'uploaded', 'status': 'failed',
+          'exception': 'MemoryError'}])
     lines = text.splitlines()
-    assert all(len(l) <= 80 for l in lines)
-    assert lines[0].startswith('Application')
-    for col in ('Frozen B', 'Uploaded B', '.mpy B'):
-        assert col in lines[0]
-    # One row per application; frozen and uploaded deltas both present.
-    rows = {l[:13].strip(): l for l in lines[2:]}
-    assert set(rows) == {'terminal', 'calculator', 'pixel_clock'}
-    term = rows['terminal']
-    assert '624' in term and '1776' in term and '1716' in term
+    assert lines[0] == ('Room for more apps after startup: 11280 B free, '
+                        'largest block 9424 B')
+    # Cheapest first; a failure is named, never shown as a byte count.
+    assert [line.split() for line in lines[5:8]] == [
+        ['calc', '464', '480', '1904', 'no', 'fit'],
+        ['terminal', '624', '1088', '1648', '2240'],
+        ['big', '900', 'error', 'no', 'fit', 'n/a']]
+    assert len({len(line) for line in lines[3:8]}) == 1
+    assert all(len(line) <= 80 for line in lines)
 
 
-def test_render_loadcost_missing_form_is_na():
-    # Only a frozen record for terminal: the uploaded cell must read n/a, not
-    # be dropped or zero-filled.
-    recs = [_lc('terminal', 'frozen', 624, None)]
-    text, by = bench._render_loadcost(recs)
-    term = [l for l in text.splitlines()[2:] if l.startswith('terminal')][0]
-    assert '624' in term
-    assert 'n/a' in term
+def test_render_memory_view_without_boot_row():
+    assert 'n/a B free' in bench._render_memory([], [])
 
 
 # --------------------------------------------------------------------------

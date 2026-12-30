@@ -683,8 +683,9 @@ target, which takes a few minutes; later runs reuse the cache under
 This derives the heap limit from the checked-in PineTime linker scripts,
 builds the 32-bit target, boots the OS under hardware stand-ins, and runs the
 boot, app-lifecycle, capacity and load-cost measurements over several
-repeats. It prints two 80-column reports -- heap use per boot stage and app,
-and how many apps fit -- and writes those, the raw traces, a summary and
+repeats. It prints
+three 80-column reports -- the bytes free after startup and what each app takes
+of them, heap use per boot stage, and a fixed capacity test -- and writes those, the raw traces, a summary and
 provenance (revisions, configuration, emitter and freeze flags) to an output
 directory, ``tools/heapbench/baseline/<rev>`` by default; build artifacts and
 intermediates are cached under ``build-heapbench/``. Pass ``--no-build`` to
@@ -704,7 +705,12 @@ free bytes before it minus free bytes after it, positive when the step keeps
 more. *Free* is what ``gc.collect()`` leaves; *largest* is the biggest single
 contiguous free block, which is what a large allocation actually needs, so a
 run can fail with plenty of total free bytes; *low* is the lowest free seen
-during the step; the mark resets per step, so it is not cumulative. The capacity view's *first failure* is the first app whose load raised
+during the step; the mark resets per step, so it is not cumulative.
+
+Compare changes by the memory report: bytes free after startup, the largest
+block, and each app's cost. The capacity count depends on which apps are tried
+and in what order, so it only shows whether the same test set fits better than
+before; it is not how many apps a watch holds. Its *first failure* is the first app whose load raised
 ``MemoryError``; an app installed but not enabled costs nothing, which the run
 confirms against the boot baseline.
 

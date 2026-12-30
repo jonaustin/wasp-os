@@ -12,7 +12,7 @@ Orchestrates the whole measurement on the host (CPython, stdlib only):
 4. run the boot, lifecycle, capacity, reboot, installed-control and probe
    overhead workloads in the target (each a fresh process == a reboot), with N
    repeats for variance;
-5. render the two 80-column views and write raw + sanitized evidence and a
+5. render the 80-column views (report-memory.txt is the headline) and write raw + sanitized evidence and a
    provenance record.
 
 Nothing here is referenced by a normal wasp-os build, the simulator, or any
@@ -46,6 +46,11 @@ TARGET_SCRIPTS = os.path.join(HERE, 'target')
 FILLER_COUNT = 12
 FILLER_PAD_BASE = 96
 FILLER_PAD_STEP = 96
+
+
+# The count depends on which apps are tried and in what order.
+CAPACITY_NOTE = ('fixed test set, smallest file first: compare runs only, '
+                 'not a limit for a watch')
 
 
 def _uid_gid():
@@ -491,27 +496,25 @@ def main(argv=None):
     run_trace(out, 'workload.py', ['installed'],
               os.path.join(raw, 'installed.json'))
 
-    # Load-cost table for the ARCHITECTURE guide: three apps in both forms,
-    # each in a fresh process so frozen and uploaded never share a heap. The
-    # register delta (app resident) is the table's figure; the launch delta
-    # (adds display buffers) and the .mpy size travel with it as evidence.
+    # What each real app costs, each app/form in a fresh process. Only the
+    # result row is kept: the boot rows before it repeat boot.json.
     loadcost_recs = []
-    for name in ('terminal', 'calculator', 'pixel_clock'):
+    for name in sorted(c['name'] for c in candidates):
         for form in ('frozen', 'uploaded'):
             pkg = 'apps.user.' if form == 'frozen' else 'apps.'
             spec = '%s%s.%s' % (pkg, name, _pascal(name))
             mpy = mpy_sizes.get(name) if form == 'uploaded' else None
-            dest = os.path.join(raw, 'loadcost_%s_%s.json' % (name, form))
             # A separate tiny script, not a workload.py mode: workload.py's own
             # ~7 KB of bytecode would depress the baseline this table quotes.
-            run_trace(out, 'loadcost.py',
-                      [name, form, spec,
-                       '-' if mpy is None else str(mpy)], dest)
-            with open(dest) as fh:
-                for line in fh:
-                    line = line.strip()
-                    if line.startswith('{'):
-                        loadcost_recs.append(json.loads(line))
+            proc = _run_target(out, 'loadcost.py',
+                               [name, form, spec,
+                                '-' if mpy is None else str(mpy)])
+            rows = [json.loads(line) for line in proc.stdout.splitlines()
+                    if line.startswith('{"') and '"loadcost:%s"' % form in line]
+            rows = [r for r in rows if r.get('app') == name]
+            loadcost_recs.append(rows[-1] if rows else {
+                'stage': 'loadcost:' + form, 'status': 'failed', 'app': name,
+                'form': form, 'exception': 'NoResult'})
 
     # Probe-overhead control: same small pool, largest-run probe disabled.
     run_trace(out, 'workload.py', ['capacity', 'pool_small.tsv'],
@@ -592,36 +595,46 @@ def _infer_limit(records, pool_labels, form):
     return records + [inferred], True
 
 
-def _render_loadcost(recs):
-    """The ARCHITECTURE load-cost table: three apps, both forms, in bytes.
+def _render_memory(boot, recs):
+    """The headline view: room after startup, then what each app takes of it.
 
-    One row per application. The Frozen/Uploaded columns are the retained heap
-    delta after ``register`` (the application becomes resident), right-aligned
-    under an explicit unit. The ``.mpy`` column is the uploaded bytecode size --
-    origin evidence: a frozen row's delta is objects-only, an uploaded row's
-    delta tracks this column. ``n/a`` where a form could not be measured.
+    ``On`` is what an app keeps while enabled; ``Open`` is what it holds while
+    on screen, including ``On``. Both in bytes, per form.
     """
-    apps = ('terminal', 'calculator', 'pixel_clock')
-    by = {}
-    for r in recs:
-        if (str(r.get('stage', '')).startswith('loadcost:')
-                and r.get('status') == 'ok'):
-            by[(r.get('app'), r.get('form'))] = r
-    head = ('Application'.ljust(13) + 'Frozen B'.rjust(10) +
-            'Uploaded B'.rjust(12) + '  .mpy B'.rjust(8))
-    lines = [head, '-' * len(head)]
-    for name in apps:
-        frz = by.get((name, 'frozen'))
-        upl = by.get((name, 'uploaded'))
-        mpy = upl.get('mpy_bytes') if upl else None
-        f_d = frz.get('delta_register') if frz else None
-        u_d = upl.get('delta_register') if upl else None
-        lines.append(
-            name.ljust(13) +
-            (str(f_d) if f_d is not None else 'n/a').rjust(10) +
-            (str(u_d) if u_d is not None else 'n/a').rjust(12) +
-            (str(mpy) if mpy is not None else 'n/a').rjust(10))
-    return '\n'.join(lines), by
+    start = [r for r in boot if r.get('stage') == 'first_face_draw']
+    free, largest = ((start[-1].get('free'), start[-1].get('largest'))
+                     if start else (None, None))
+
+    def num(value):
+        return 'n/a' if value is None else str(value)
+
+    lines = ['Room for more apps after startup: %s B free, largest block %s B'
+             % (num(free), num(largest)), '',
+             ' ' * 22 + '%20s%22s' % ('Built in', 'Uploaded'),
+             'App'.ljust(22) + '%10s%10s%12s%10s'
+             % ('On B', 'Open B', 'On B', 'Open B')]
+    lines.append('-' * len(lines[-1]))
+    by = {(r['app'], r['form']): r for r in recs}
+
+    def cells(rec):
+        if rec is None:
+            return 'n/a', 'n/a'
+        if rec['status'] != 'ok':
+            word = 'no fit' if rec.get('exception') == 'MemoryError' else 'error'
+            return word, 'n/a'
+        exc = rec.get('launch_exception')
+        opened = (num(rec['delta_launch']) if not exc
+                  else 'no fit' if exc == 'MemoryError' else 'error')
+        return num(rec['delta_register']), opened
+
+    def cost(name):
+        rec = by.get((name, 'frozen'), {})
+        return (rec.get('delta_register', 1 << 30), name)
+    for name in sorted({app for app, _ in by}, key=cost):
+        lines.append(name.ljust(22) + '%10s%10s%12s%10s' % (
+            cells(by.get((name, 'frozen'))) + cells(by.get((name, 'uploaded')))))
+    lines.append('On: kept while enabled. Open: held while on screen, On included.')
+    return '\n'.join(lines)
 
 
 def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
@@ -678,14 +691,18 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         boot + extra(lifecycle) + extra(reboot), scope_note=scope_note)
     _write(os.path.join(out_dir, 'report-stage.txt'), stage_text + '\n')
 
+    # Headline view: bytes free after startup and bytes each app takes.
+    memory_text = _render_memory(boot, loadcost_recs or [])
+    _write(os.path.join(out_dir, 'report-memory.txt'), memory_text + '\n')
+    with open(os.path.join(out_dir, 'load-costs.jsonl'), 'w') as fh:
+        for rec in loadcost_recs or []:
+            fh.write(json.dumps(rec) + '\n')
+
     # Capacity view: both sets in one table (frozen first, then uploaded).
     cap_text, sets = profiler.render_capacity_view(cap_frozen + cap_uploaded)
-    _write(os.path.join(out_dir, 'report-capacity.txt'), cap_text + '\n')
-
-    # Load-cost table (ARCHITECTURE guide) + its raw records.
-    loadcost_text, _ = _render_loadcost(loadcost_recs or [])
-    _write(os.path.join(out_dir, 'report-loadcost.txt'), loadcost_text + '\n')
-    _write_json(os.path.join(out_dir, 'load-costs.json'), loadcost_recs or [])
+    _write(os.path.join(out_dir, 'report-capacity.txt'),
+           cap_text + '\n' + CAPACITY_NOTE + '\n')
+    print('\n\n'.join((memory_text, stage_text, cap_text, CAPACITY_NOTE)))
 
     # Probe overhead bound.
     overhead = profiler.probe_overhead(load('overhead_control.json'),
@@ -707,6 +724,7 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         ['git', 'rev-parse', 'HEAD'], cwd=REPO,
         capture_output=True, text=True).stdout.strip()
 
+    start = [r for r in boot if r.get('stage') == 'first_face_draw']
     summary = {
         'generated_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'repo_rev': rev,
@@ -716,6 +734,9 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         'appregistry_sha256': _file_sha256(
             os.path.join(FIXTURE, 'wasp', 'appregistry.py')),
         'candidates': {'real': len(candidates), 'filler': len(fillers)},
+        'after_startup': ({'free': start[-1]['free'],
+                           'largest': start[-1]['largest']}
+                          if start else None),
         'capacity': sets,
         'capacity_inferred': inferred_sets,
         'reboot': {'launched': reboot_ok, 'failed': reboot_failed},
