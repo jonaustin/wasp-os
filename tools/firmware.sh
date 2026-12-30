@@ -52,13 +52,14 @@ print_list() {
     indent='          '
     local IFS=','
     for item in $items; do
+        item=${item#"${item%%[![:space:]]*}"}
         [ -n "$item" ] || continue
         if [ -z "$line" ]; then
             line=$prefix$item
         elif [ $(( ${#line} + 2 + ${#item} )) -le 80 ]; then
             line=$line', '$item
         else
-            echo "$line"
+            echo "$line,"
             line=$indent$item
         fi
     done
@@ -120,14 +121,12 @@ fi
 
 : >"$log"
 
-start=$SECONDS
 status=0
 output=$(docker run --rm \
     -v "$repo":/src:ro \
     -v "$outdir":/out \
     -e VERSION="$version" \
     "$image" bash /src/tools/firmware-build.sh 2>&1) || status=$?
-elapsed=$((SECONDS - start))
 
 field() {
     printf '%s\n' "$output" | sed -n "s/^$1=//p" | tail -n 1
@@ -158,7 +157,7 @@ faces=$(field FACES)
 package=$(field PACKAGE)
 free=$(field FREE_FLASH)
 
-echo "Built in $elapsed s"
+echo 'Built in'
 print_list Apps "$apps"
 print_list Faces "$faces"
 if [ -n "$free" ] && [ "$free" != unknown ]; then
@@ -172,6 +171,11 @@ if [ $build_only -eq 1 ]; then
     exit 0
 fi
 if [ $install_yes -eq 0 ]; then
+    if [ ! -t 0 ]; then
+        echo 'Nothing installed.'
+        exit 0
+    fi
+    echo
     printf 'Install on the watch? [y/N] '
     answer=''
     read -r answer || answer=''
@@ -190,6 +194,6 @@ if wasptool ota "$packagepath"; then
 else
     echo 'The install failed. The watch may be waiting in its bootloader.' >&2
     echo 'Try again with:' >&2
-    echo "  wasptool ota $packagepath" >&2
+    printf '  wasptool ota %q\n' "$packagepath" >&2
     exit 1
 fi

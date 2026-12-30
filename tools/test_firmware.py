@@ -5,6 +5,8 @@ Nothing here builds firmware or talks to a watch: docker and wasptool are
 stand-ins on PATH, and the build's report is what they print.
 """
 import os
+import pty
+import shlex
 import shutil
 import subprocess
 import tomllib
@@ -28,8 +30,11 @@ info)
     [ "$mode" = nodocker ] && exit 1
     exit 0
     ;;
-inspect)
-    # The image is never there, so the script builds it every time.
+image)
+    # The script asks "docker image inspect IMAGE". Missing by default;
+    # tests can request an existing image with FAKE_DOCKER_IMAGE=existing.
+    echo "image $*" >>"$calls"
+    [ "${FAKE_DOCKER_IMAGE:-missing}" = existing ] && exit 0
     exit 1
     ;;
 build)
@@ -95,8 +100,8 @@ exit ${FAKE_WASPTOOL_STATUS:-0}
 class Rig:
     """A scratch checkout with stand-ins for docker and wasptool."""
 
-    def __init__(self, tmp_path, mode='ok', env=None):
-        self.root = tmp_path / 'checkout'
+    def __init__(self, tmp_path, mode='ok', env=None, root_name='checkout'):
+        self.root = tmp_path / root_name
         (self.root / 'tools').mkdir(parents=True)
         shutil.copy(TOOLS / 'firmware.sh', self.root / 'tools' / 'firmware.sh')
         shutil.copy(TOOLS / 'firmware.Dockerfile',
@@ -131,6 +136,7 @@ class Rig:
             'FAKE_DOCKER_MODE': mode,
             'FAKE_DOCKER_CALLS': str(self.docker_calls),
             'FAKE_WASPTOOL_CALLS': str(self.wasptool_calls),
+            'FAKE_DOCKER_IMAGE': 'existing',
         }
         self.env.update(env or {})
 
@@ -140,6 +146,22 @@ class Rig:
             cwd=cwd or self.elsewhere, env=self.env, input=stdin,
             capture_output=True, text=True)
 
+    def run_in_terminal(self, *args, answer):
+        """Run with a real terminal on stdin, answering one line."""
+        master, slave = pty.openpty()
+        try:
+            process = subprocess.Popen(
+                ['bash', str(self.root / 'tools' / 'firmware.sh'), *args],
+                cwd=self.elsewhere, env=self.env, stdin=slave,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        finally:
+            os.close(slave)
+        os.write(master, answer.encode())
+        stdout, stderr = process.communicate(timeout=30)
+        os.close(master)
+        return subprocess.CompletedProcess(
+            process.args, process.returncode, stdout, stderr)
+
     @property
     def installed(self):
         if not self.wasptool_calls.exists():
@@ -147,10 +169,15 @@ class Rig:
         return self.wasptool_calls.read_text().splitlines()
 
     @property
-    def docker_built(self):
+    def docker_builds(self):
         if not self.docker_calls.exists():
-            return False
-        return 'build' in self.docker_calls.read_text()
+            return 0
+        return sum(1 for line in self.docker_calls.read_text().splitlines()
+                   if line.startswith('build '))
+
+    @property
+    def docker_built(self):
+        return self.docker_builds > 0
 
     @property
     def docker_runs(self):
@@ -160,34 +187,65 @@ class Rig:
                    if line.startswith('run '))
 
 
+def expected_summary(rig):
+    return (
+        'Built in\n'
+        '  Apps    heart, calculator, game_of_life, faces\n'
+        '  Faces   clock, week_clock (default), chrono, terminal\n'
+        'Flash     12.8 KB free\n'
+        f'Package   build-pinetime/{rig.package}\n'
+    )
+
+
 def test_build_only_shows_summary_and_installs_nothing(tmp_path):
     rig = Rig(tmp_path)
     result = rig.run('--build-only')
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[:5] == [
-        'Built in 0 s',
-        '  Apps    heart, calculator, game_of_life, faces',
-        '  Faces   clock, week_clock (default), chrono, terminal',
-        'Flash     12.8 KB free',
-        f'Package   build-pinetime/{rig.package}',
-    ]
+    assert result.stdout == expected_summary(rig)
     assert rig.installed == []
+
+
+def test_missing_image_is_built_once(tmp_path):
+    rig = Rig(tmp_path, env={'FAKE_DOCKER_IMAGE': 'missing'})
+    result = rig.run('--build-only')
+    assert result.returncode == 0, result.stderr
+    assert rig.docker_builds == 1
+    assert result.stdout.startswith('Creating the build image, once (')
+    assert result.stdout.endswith(expected_summary(rig))
+
+
+def test_existing_image_is_reused(tmp_path):
+    rig = Rig(tmp_path)
+    result = rig.run('--build-only')
+    assert result.returncode == 0, result.stderr
+    assert rig.docker_builds == 0
+    assert 'Creating the build image' not in result.stdout
 
 
 def test_answering_yes_installs(tmp_path):
     rig = Rig(tmp_path)
-    result = rig.run(stdin='y\n')
+    result = rig.run_in_terminal(answer='y\n')
     assert result.returncode == 0, result.stderr
-    assert 'Install on the watch? [y/N]' in result.stdout
+    assert result.stdout == (
+        expected_summary(rig)
+        + '\nInstall on the watch? [y/N] \n'
+        + f'Installed build-pinetime/{rig.package}\n'
+    )
+    assert result.stderr == ''
     assert rig.installed == [
         f'ota {rig.root / "build-pinetime" / rig.package}']
 
 
 def test_answering_no_installs_nothing(tmp_path):
     rig = Rig(tmp_path)
-    result = rig.run(stdin='n\n')
+    result = rig.run_in_terminal(answer='n\n')
     assert result.returncode == 0, result.stderr
-    assert 'Nothing installed.' in result.stdout
+    assert result.stdout == (
+        expected_summary(rig)
+        + '\nInstall on the watch? [y/N] \n'
+        + 'Nothing installed.\n'
+    )
+    assert result.stderr == ''
     assert rig.installed == []
 
 
@@ -196,6 +254,14 @@ def test_no_terminal_installs_nothing(tmp_path):
     result = rig.run(stdin='')
     assert result.returncode == 0, result.stderr
     assert 'Nothing installed.' in result.stdout
+    assert rig.installed == []
+
+
+def test_piped_answer_does_not_install(tmp_path):
+    rig = Rig(tmp_path)
+    result = rig.run(stdin='y\n')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == expected_summary(rig) + 'Nothing installed.\n'
     assert rig.installed == []
 
 
@@ -230,6 +296,17 @@ def test_a_failed_install_prints_the_command_to_try_again(tmp_path):
     # It does not rebuild: the package is still the one to send again.
     assert rig.docker_runs == 1
     assert rig.installed == [f'ota {packagepath}']
+
+
+def test_retry_command_quotes_a_path_with_spaces(tmp_path):
+    rig = Rig(tmp_path, root_name='checkout with space',
+              env={'FAKE_WASPTOOL_STATUS': '1'})
+    result = rig.run('--yes')
+    packagepath = rig.root / 'build-pinetime' / rig.package
+    retry = next(line for line in result.stderr.splitlines()
+                 if line.startswith('  wasptool ota '))
+    assert shlex.split(retry.strip()) == [
+        'wasptool', 'ota', str(packagepath)]
 
 
 def test_too_big_says_by_how_much(tmp_path):
@@ -276,7 +353,8 @@ def test_summary_fits_80_columns(tmp_path):
     assert all(len(line) <= 80 for line in lines), lines
     # Six faces do not fit on one line: they wrap, indented under it.
     assert lines[2].startswith('  Faces   ')
-    assert lines[3].startswith(' ' * 10)
+    assert lines[2].endswith(',')
+    assert lines[3] == '          fibonacci_clock'
     assert lines[4].startswith('Flash     ')
     shown = ' '.join(lines[2:4])
     for face in SIX_FACES.split(','):
