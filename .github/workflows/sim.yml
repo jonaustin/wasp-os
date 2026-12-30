@@ -51,6 +51,10 @@ jobs:
       id:   run-firmware-tests
       run:  uv run --locked pytest tools/test_firmware.py
 
+    - name: Run the heapbench profiler tests
+      id:   run-heapbench-tests
+      run:  uv run --locked pytest tools/test_heapbench.py
+
     - name: Run the website tests
       id:   run-site-tests
       run:  node --test tools/site/tests/*.test.mjs

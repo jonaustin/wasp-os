@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""heapbench target helpers (frozen into the 32-bit image).
+
+Pure MicroPython. Imported by the trace scripts (``trace_boot``,
+``trace_lifecycle``, ``workload``, ``trace_target``) which are uploaded to the fixture flash and
+run by the 32-bit unix port; ``trace_target`` is the one for a real watch.
+
+Everything here is measurement plumbing; nothing is imported by the shipping
+``wasp/`` tree, so a normal build pays no cost.
+
+Record format (one JSON object per line on stdout, consumed by
+``tools/heapbench/profiler.py``)::
+
+    {"stage": name, "free": int, "low": int|null, "delta": int|null,
+     "t_ms": int, "status": str, ...extras}
+
+``delta`` is the *signed retained delta* ``free_before - free_after``:
+positive means the stage retained memory (free shrank), negative means it
+released memory. It is ``null`` for the first checkpoint and for stages whose
+``free`` is unavailable. ``micropython.mem_info()`` output precedes each record;
+the profiler reads the largest free run from it.
+"""
+
+import gc
+import json
+import sys
+import time
+
+import micropython
+
+
+# --------------------------------------------------------------------------
+# Clock
+# --------------------------------------------------------------------------
+def now_ms():
+    """Milliseconds since an arbitrary point; only differences are meaningful."""
+    return time.ticks_ms()
+
+
+# --------------------------------------------------------------------------
+# Probe control (overhead bound)
+# --------------------------------------------------------------------------
+# The overhead control run passes ``--no-largest`` to skip the allocator report.
+PROBE_LARGEST = True
+
+
+def parse_flags():
+    """Strip heapbench control flags from ``sys.argv`` (call before parsing
+    positional arguments). ``--no-largest`` skips the allocator report."""
+    global PROBE_LARGEST
+    if '--no-largest' in sys.argv:
+        PROBE_LARGEST = False
+        sys.argv.remove('--no-largest')
+
+
+# --------------------------------------------------------------------------
+# GC probes
+# --------------------------------------------------------------------------
+def free_after_collect():
+    """gc.mem_free() after a full collect: the retained-heap low mark."""
+    gc.collect()
+    return gc.mem_free()
+
+
+def report_free_run():
+    """Print the allocator's block statistics, allocating nothing.
+
+    ``max free sz`` counts blocks in the largest contiguous free run. Asking
+    the allocator, rather than trying allocations until one fails, means the
+    probe neither moves the heap nor is limited by it.
+    """
+    micropython.mem_info()
+
+
+def low_water():
+    """Smallest gc.mem_free() seen since the last stand-in reset.
+
+    The display stand-in samples ``gc.mem_free()`` on every write, so this
+    captures dips that happen *inside* a face's ``foreground()`` rather than
+    only at checkpoint boundaries. ``None`` on a real watch, whose drivers have
+    no such hook.
+    """
+    import watch
+
+    hook = getattr(watch, 'get_low_water', None)
+    return hook() if hook else None
+
+
+def reset_low_water():
+    import watch
+
+    hook = getattr(watch, '_reset_low_water', None)
+    if hook:
+        hook()
+
+
+# --------------------------------------------------------------------------
+# Origin evidence (frozen vs uploaded)
+# --------------------------------------------------------------------------
+def module_origin(mod):
+    """Best-effort origin of an imported module: ``__file__`` and, for an
+    uploaded ``.mpy``, its on-flash size in bytes. Frozen modules report
+    ``None``/no size (their bytecode lives in the image's ROM, off the heap)."""
+    path = getattr(mod, '__file__', None)
+    info = {'file': path}
+    if path:
+        try:
+            import os
+
+            info['bytes'] = os.stat(path)[6]
+        except OSError:
+            info['bytes'] = None
+    else:
+        info['bytes'] = None
+    return info
+
+
+# --------------------------------------------------------------------------
+# Checkpoint tracer
+# --------------------------------------------------------------------------
+class Tracer:
+    """Emits checkpoint records as JSON lines.
+
+    Writes only JSON to ``stream`` (default stdout); diagnostics must go to
+    stderr so the raw trace stays parseable.
+    """
+
+    def __init__(self, stream=None, label=''):
+        self._stream = stream if stream is not None else sys.stdout
+        self._label = label
+        self._prev_free = None
+
+    def _emit(self, rec):
+        # Streamed: a fragmented heap may not have room for the whole string.
+        json.dump(rec, self._stream)
+        self._stream.write('\n')
+
+    def checkpoint(self, name, sample_low=False, status='ok', free=None,
+                   **extra):
+        """Record one checkpoint.
+
+        ``free`` is a reading :meth:`measure` took earlier; without it the heap
+        is measured now. ``sample_low`` pulls the stand-in low-water mark (call
+        :func:`reset_low_water` before the phase whose dip you want). ``status`` is ``ok`` or ``unavailable``
+        (hardware-only stage); an unavailable record carries ``free=None``.
+        """
+        if status == 'unavailable':
+            rec = {
+                'stage': name,
+                'free': None,
+                'low': None,
+                'delta': None,
+                't_ms': now_ms(),
+                'status': 'unavailable',
+                'label': self._label,
+            }
+            rec.update(extra)
+            self._emit(rec)
+            return rec
+
+        if free is None:
+            free = self.measure()
+
+        delta = None
+        if self._prev_free is not None:
+            delta = self._prev_free - free
+        self._prev_free = free
+
+        rec = {
+            'stage': name,
+            'free': free,
+            'low': low_water() if sample_low else None,
+            'delta': delta,
+            't_ms': now_ms(),
+            'status': status,
+            'label': self._label,
+        }
+        rec.update(extra)
+        self._emit(rec)
+        return rec
+
+    def measure(self):
+        """Read the heap for the next record; return the free bytes."""
+        free = free_after_collect()
+        if PROBE_LARGEST:
+            report_free_run()
+        return free
+
+    def note(self, text, **extra):
+        """A non-checkpoint annotation (scope note, hypothesis, finding)."""
+        rec = {'kind': 'note', 'text': text, 't_ms': now_ms(), 'label': self._label}
+        rec.update(extra)
+        self._emit(rec)
+
+
+# --------------------------------------------------------------------------
+# Shared boot sequence
+# --------------------------------------------------------------------------
+def setup_path():
+    """Mirror wasp/boards/pinetime boot.py module resolution.
+
+    Frozen modules come first (so the OS's ``apps.*`` packages resolve to the
+    image, never to an uploaded top-level directory); the fixture flash's
+    ``apps/`` directory is appended last so uploaded ``.mpy`` files are
+    reachable as top-level modules through ``Manager.register``'s fallback.
+    The cwd entries are removed so a ``wasp/`` directory in the fixture cannot
+    shadow the frozen ``wasp`` module.
+    """
+    for _p in ('', '.'):
+        while _p in sys.path:
+            sys.path.remove(_p)
+    try:
+        sys.path.remove('.frozen')
+    except ValueError:
+        pass
+    sys.path.insert(0, '.frozen')
+    sys.path.append('apps')
+
+
+def inject_standins():
+    """Supply the hardware modules under emulation. Never call on a watch."""
+    from standins import watch as _watch
+    from standins import machine as _machine
+    sys.modules['watch'] = _watch
+    sys.modules['machine'] = _machine
+    sys.modules['os'] = _watch.os  # About reads uname() and /flash
+
+
+def boot_system(tracer, with_drivers_stage=False):
+    """Boot to a drawn face under the stand-ins; return ``(wasp, system, face)``.
+
+    Emits the same boot checkpoints as ``trace_boot`` (minus the hardware-only
+    ``drivers`` stage unless ``with_drivers_stage``), so the boot baseline is
+    measured identically across the boot, lifecycle and capacity traces. The
+    stand-ins are injected through ``sys.modules`` before ``import wasp``; the
+    frozen drivers are never imported, so no hardware stage is invented here.
+    """
+    tracer.checkpoint('interpreter', sample_low=False)
+
+    if with_drivers_stage:
+        tracer.checkpoint(
+            'drivers',
+            status='unavailable',
+            reason='stand-in replaces drivers; frozen drivers never imported '
+                   'under emulation',
+        )
+
+    inject_standins()
+
+    tracer.checkpoint(
+        'graphics_fonts',
+        sample_low=False,
+        note='simulated: stand-in display + frozen draw565 + sensor stubs; '
+             'no hardware display-controller init',
+    )
+
+    import wasp
+    tracer.checkpoint('manager', sample_low=False)
+
+    system = wasp.system
+    reset_low_water()
+    system.register_defaults()
+    tracer.checkpoint('registered_defaults', sample_low=True)
+
+    reset_low_water()
+    system._load_settings()
+    tracer.checkpoint('restored_settings', sample_low=True)
+
+    wasp.watch.display.poweron()
+    wasp.watch.display.mute(True)
+    reset_low_water()
+    system.switch(system.quick_ring[0])
+    tracer.checkpoint('first_face_draw', sample_low=True)
+
+    return wasp, system, system.quick_ring[0]

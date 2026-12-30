@@ -656,6 +656,103 @@ whose environment goes under ``build-pinetime/``. If the watch cannot be
 reached, the script says the firmware is installed but this step was not done,
 and prints the command that runs only it.
 
+.. _heapbench:
+
+Build and measure heap use with heapbench
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``tools/heapbench`` is an opt-in profiler and capacity benchmark. It measures
+how much of the watch's 42.5 KB heap each boot stage and application retains,
+on a 32-bit MicroPython built to the watch's heap size, and how many apps fit
+before the heap runs out. It is for measuring before and after memory work; it
+adds nothing to a normal build, the simulator or the firmware, and it never
+contacts a watch.
+
+It needs Docker, as :ref:`Building with Docker` does, plus -- on Apple
+silicon -- Rosetta, because the 32-bit target is a ``linux/amd64`` container.
+Run ``make submodules`` first: the build needs the MicroPython submodule
+checked out and stops without it -- the build initialises only
+``lib/micropython-lib`` on its own. The first run then builds the 32-bit
+target, which takes a few minutes; later runs reuse the cache under
+``build-heapbench/``. Then measure the tree as it stands:
+
+.. code-block:: sh
+
+    uv run --locked python3 tools/heapbench/bench.py
+
+This derives the heap limit from the checked-in PineTime linker scripts,
+builds the 32-bit target, boots the OS under hardware stand-ins, and runs the
+boot, app-lifecycle, capacity and load-cost measurements. It prints three
+80-column reports -- the bytes free after startup and what each app takes of
+them, heap use per boot stage, and a fixed capacity test -- and writes those,
+the raw traces, a summary and provenance (revisions, configuration, emitter
+and freeze flags) to an output directory, ``tools/heapbench/baseline/<rev>`` by
+default; build artifacts and
+intermediates are cached under ``build-heapbench/``. Pass ``--no-build`` to
+reuse an existing target, or ``--out DIR`` to write elsewhere. The steps also
+run alone: ``tools/heapbench/derive_heap_size.sh`` derives the heap limit from
+the checked-in linker scripts -- no Arm toolchain or firmware build needed,
+cross-checked against a built ``firmware.elf`` with ``--elf`` when present --
+and ``tools/heapbench/build_target.sh`` builds the 32-bit target for one app
+configuration. The host-side checks run without Docker:
+
+.. code-block:: sh
+
+    uv run --locked pytest tools/test_heapbench.py
+
+**Reading the numbers.** A *delta* is the bytes the heap retains across a step:
+free bytes before it minus free bytes after it, positive when the step keeps
+more. *Free* is what ``gc.collect()`` leaves; *largest* is the biggest single
+run of free blocks in the allocator, which is what a large allocation needs, so a
+run can fail with plenty of total free bytes; *low* is the lowest free seen
+during the step; the mark resets per step, so it is not cumulative.
+
+Compare changes by the memory report: bytes free after startup, the largest
+block, and each app's cost. The capacity count depends on which apps are tried
+and in what order, so it only shows whether the same test set fits better than
+before; it is not how many apps a watch holds. An app counts as *usable* there
+only if it launched twice and did so again after a restart. In some builds,
+which apps still launch in the nearly full heap varies from run to run, for a
+reason not yet found, so the count is a range over the repeats: two builds differ
+only if their ranges do not overlap. The *first failure*
+is the first app whose load or launch raised ``MemoryError``.
+
+An app's own cost repeats exactly for one build, but has moved by 128 bytes between
+builds that did not change the app; treat a difference that small as noise.
+
+``summary.json`` holds the controls: what the measuring scripts themselves appear
+to cost or retain, the difference in free bytes after startup with and without the uploads on
+flash, and the result and launch times of every repeat.
+
+These are emulator measurements, with limits to keep in mind:
+
+* The 32-bit unix port's ``standard`` variant is not the watch's config: it
+  uses double-precision floats and extra builtins, and it can memory-map
+  read-only flash (``MICROPY_VFS_ROM``) where the watch cannot.
+* The host C stack is the container's, not the watch's 8 KB, so stack-driven
+  failures are not reproduced.
+* ``Launch ms`` is measured under Docker and Rosetta; treat it as relative, for
+  before/after comparison, not as the watch's speed.
+* Native (``@micropython.native``/``viper``) code is laid out differently off
+  the watch, so such an app's uploaded cost there may differ from the watch's.
+* The frozen load path is real, but reading frozen bytes from internal flash
+  has no cost in the emulator.
+
+``tools/heapbench/target/trace_target.py`` takes the enable, launch, exit and
+disable measurements on a real watch, with its own drivers. It needs explicit
+authorization for the device and is never part of a default run; it has only been
+run against a mock watch. Compile it and ``common.py`` with ``mpy-cross
+-march=armv7m``, ``wasptool push`` both ``.mpy`` files, then with the app to
+measure switched off:
+
+.. code-block:: sh
+
+    wasptool eval "import trace_target; trace_target.run('apps.user.terminal.TerminalApp')"
+
+wasp-os is already running by then, so the boot stages and the low-water mark are
+reported as ``n/a``. ``tools/heapbench/profiler.py --no-capacity FILE`` renders the
+saved output.
+
 To run the simulator and its test suite (no Arm toolchain needed):
 
 .. code-block:: sh

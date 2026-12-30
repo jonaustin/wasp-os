@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# heapbench 32-bit target build environment.
+#
+# linux/amd64 (Rosetta/QEMU on Apple Silicon); gcc-multilib provides -m32 so
+# the unix port builds as a 32-bit ELF32 with struct.calcsize('P') == 4, the
+# pointer width the PineTime (Cortex-M52832, 32-bit) uses. The watch freezes
+# @micropython.native/@micropython.viper code with -march=armv7m
+# (wasp/boards/nrf52832/common.mk); this target mirrors that by freezing with
+# -march=x86 (see build_target.sh).
+FROM --platform=linux/amd64 ubuntu:24.04
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        git \
+        build-essential \
+        gcc-multilib \
+        python3 \
+        rsync \
+        file \
+        binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Containers run as root; the mounted worktree is owned by the host user.
+RUN git config --global --add safe.directory '*'
+
+WORKDIR /build

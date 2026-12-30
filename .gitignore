@@ -32,5 +32,10 @@ wasp/version.py
 # The browser simulator, written by tools/browser.py
 /build-browser/
 
+# heapbench 32-bit target build and fixture intermediates, written by
+# tools/heapbench/bench.py. The tracked, reproducible baseline lives under
+# tools/heapbench/baseline/<rev>/ and is committed, not ignored.
+/build-heapbench/
+
 .beads/
 .pi/
