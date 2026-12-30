@@ -48,14 +48,13 @@ FILLER_PAD_BASE = 96
 FILLER_PAD_STEP = 96
 
 
-FIRST_APPS = ('terminal', 'game_of_life')
-
 # The count depends on which apps are tried and in what order.
 CAPACITY_NOTE = ('Fixed test set: compare runs only, not a limit for a watch. '
                  'Usable: also\nrelaunched, and again after a restart.')
 
 
 sys.path.insert(0, HERE)
+import capacity_order  # noqa: E402
 import profiler  # noqa: E402
 
 
@@ -179,9 +178,7 @@ def enumerate_candidates():
                 continue
             seen.add(stem)
             cands.append({'name': stem, 'kind': kind,
-                          'src': '%s/%s' % (sub, name),
-                          'src_size': os.path.getsize(
-                              os.path.join(REPO, sub, name))})
+                          'src': '%s/%s' % (sub, name)})
     return cands
 
 
@@ -198,7 +195,6 @@ def gen_fillers():
         pad = FILLER_PAD_BASE + i * FILLER_PAD_STEP
         name = 'filler%02d' % i
         f = {'name': name, 'kind': 'filler', 'pad_bytes': pad}
-        f['src_size'] = len(_filler_source(f))
         fillers.append(f)
     return fillers
 
@@ -336,18 +332,10 @@ def gen_pools(candidates, fillers, mpy_sizes):
     dicts on a 42 KB heap before the first app is even registered -- the
     measurement tool would eat the headroom it is meant to measure.
 
-    Order within a pool: Terminal and Game of Life, so that both are always
-    exercised, then the other real apps ascending by on-flash size, then
-    generated fillers ascending by size. Size-ascending resolves the capacity limit
-    cleanly -- the smallest candidates are enabled first, so the first failure
-    is the *smallest* candidate that does not fit, not an artifact of starting
-    with the largest. Frozen sizes are source bytes (their bytecode is in ROM);
-    uploaded sizes are the ``.mpy`` bytes (heap-copied on import). Fully
-    deterministic.
+    The order comes from ``capacity_order.py`` and does not depend on the size
+    of any app, so runs of different versions stay comparable.
     """
-    src_size = {c['name']: c['src_size'] for c in candidates}
-    for f in fillers:
-        src_size[f['name']] = f['src_size']
+    kinds = {c['name']: c['kind'] for c in candidates + fillers}
 
     def spec_for(form, name):
         pkg = 'apps.user.' if form == 'frozen' else 'apps.'
@@ -357,15 +345,15 @@ def gen_pools(candidates, fillers, mpy_sizes):
         mpy = mpy_sizes.get(name) if form == 'uploaded' else None
         return (name, kind, form, mpy, spec_for(form, name))
 
-    def pool(form, size_map):
-        def key(it):
-            return (it[0] not in FIRST_APPS, size_map.get(it[0], 0), it[0])
-        real = sorted(((c['name'], c['kind']) for c in candidates), key=key)
-        fill = sorted(((f['name'], 'filler') for f in fillers), key=key)
-        return [row(n, k, form) for n, k in real + fill]
+    def pool(form, order):
+        gone = [name for name in order if name not in kinds]
+        if gone:
+            raise SystemExit('capacity_order.py lists apps that do not exist: '
+                             + ', '.join(gone))
+        return [row(name, kinds[name], form) for name in order]
 
-    frozen = pool('frozen', src_size)
-    uploaded = pool('uploaded', mpy_sizes)
+    frozen = pool('frozen', capacity_order.FROZEN)
+    uploaded = pool('uploaded', capacity_order.UPLOADED)
     _write_pool(os.path.join(FIXTURE, 'pool_frozen.tsv'), frozen)
     _write_pool(os.path.join(FIXTURE, 'pool_uploaded.tsv'), uploaded)
     # A small pool for the repeat/overhead runs (fast, deterministic).
@@ -395,6 +383,7 @@ def gen_lifecycle(candidates):
             'frozen': 'apps.user.%s.%s' % (c['name'], _pascal(c['name'])),
             'uploaded': 'apps.%s.%s' % (c['name'], _pascal(c['name'])),
         })
+    entries.append({'label': 'control', 'control': 'apps.control._Control'})
     _write_json(os.path.join(FIXTURE, 'lifecycle.json'), entries)
     return entries
 
@@ -499,6 +488,10 @@ def main(argv=None):
     run_trace(out, 'trace_lifecycle.py',
               ['lifecycle.json', '3', '--overview'],
               os.path.join(raw, 'lifecycle_overview.json'))
+    # What the lifecycle trace itself appears to retain.
+    run_trace(out, 'trace_lifecycle.py',
+              ['lifecycle.json', '3', '--case', 'control', 'control'],
+              os.path.join(raw, 'lifecycle_control.json'))
     for entry in lifecycle_entries:
         for form in ('frozen', 'uploaded'):
             if not entry.get(form):
@@ -720,7 +713,8 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
     # keep the canonical boot row set (they remain in the raw traces).
     def extra(records):
         return [r for r in records
-                if r.get('stage') and r.get('stage') not in profiler.BOOT_STAGES]
+                if r.get('stage') and r.get('stage') not in profiler.BOOT_STAGES
+                and r.get('form') != 'control']
 
     # One short scope note (the issue requires it) rendered as a footnote
     # of the stage view; the detailed scope travels in summary.json +
@@ -792,6 +786,8 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         'capacity_inferred': [form for form, rows in capacity.items()
                               if any(run[-1]['inferred'] for run in rows)],
         'installed_only': _installed_only(load),
+        'lifecycle_control': next(r for r in load('lifecycle_control.json')
+                                  if r.get('retention_proxy')),
         'load_cost_control': next(r for r in loadcost_recs
                                   if r['form'] == 'control'),
         'reboot': {'launched': reboot_ok, 'failed': reboot_failed},

@@ -591,12 +591,15 @@ class _LifecycleHost:
 
     # Manager
     def register(self, spec):
+        if not isinstance(spec, str):  # the warm-up's control object
+            self.launcher_ring.append(spec)
+            return
         if len(self.refs) + 1 == self.fail_on:
             raise MemoryError
 
-        class App:
+        class XApp:
             pass
-        app = App()
+        app = XApp()
         self.refs.append(weakref.ref(app))
         self.launcher_ring.append(app)
 
@@ -606,7 +609,7 @@ class _LifecycleHost:
     # Tracer
     def checkpoint(self, name, **extra):
         self.stages.append((name, extra['status']))
-        if name.endswith(':disable'):
+        if name.endswith(':disable') and 'warmup' not in name:
             self.alive_at_disable.append(self.refs[-1]() is not None)
 
     def note(self, text, **extra):
@@ -628,8 +631,8 @@ def test_lifecycle_release_check_detects_a_held_instance(monkeypatch):
     host = _LifecycleHost(monkeypatch)
     find, held = host.lib._new_instance, []
 
-    def pin(system, before):
-        held.append(find(system, before))
+    def pin(system, cls):
+        held.append(find(system, cls))
         return held[-1]
     monkeypatch.setattr(host.lib, '_new_instance', pin)
     assert host.run().alive_at_disable == [True] * 3
@@ -653,6 +656,72 @@ def test_retention_proxy_text(monkeypatch, after, tail):
     lib = _LifecycleHost(monkeypatch).lib
     assert lib.proxy_text('terminal', 'frozen', 4208, after, 3, 3) == (
         'retention proxy terminal frozen: free before enable 4208 B, ' + tail)
+
+
+class _FaceHost:
+    """Just enough of the manager and tracer for face_switch()."""
+
+    def __init__(self):
+        self.quick_ring = [self.make('WeekClockApp'), self.make('StopwatchApp')]
+        self.app = self.quick_ring[0]
+        self.rows = []
+
+    @staticmethod
+    def make(cls):
+        return type(cls, (), {})()
+
+    def register(self, spec, watch_face):
+        assert watch_face
+        self.quick_ring[0] = self.make(spec.rpartition('.')[2])
+
+    def switch(self, app):
+        self.app = app
+
+    def checkpoint(self, name, **extra):
+        self.rows.append((name, extra['status'], extra.get('face')))
+
+
+_FACES = (('apps.user.week_clock', 'WeekClock'), ('apps.user.terminal', 'Terminal'))
+
+
+def test_face_switch_changes_between_two_faces(monkeypatch):
+    lib = _LifecycleHost(monkeypatch).lib
+    resets = []
+    monkeypatch.setattr(lib.common, 'reset_low_water', lambda: resets.append(1))
+    host = _FaceHost()
+    lib.face_switch(host, host, 'apps.user.terminal.TerminalApp', _FACES)
+    assert host.rows == [
+        ('lifecycle:face_switch:to', 'ok', 'TerminalApp'),
+        ('lifecycle:face_switch:back', 'ok', 'WeekClockApp')]
+    assert len(resets) == 2
+
+
+@pytest.mark.parametrize('spec', [
+    'apps.user.stopwatch.StopwatchApp',     # an app on the quick ring
+    'apps.user.week_clock.WeekClockApp',    # the face already showing
+])
+def test_face_switch_rejects_anything_but_another_face(monkeypatch, spec):
+    lib = _LifecycleHost(monkeypatch).lib
+    host = _FaceHost()
+    lib.face_switch(host, host, spec, _FACES)
+    assert host.rows == [('lifecycle:face_switch', 'unavailable', None)]
+
+
+def test_capacity_order_ignores_app_sizes(monkeypatch, tmp_path):
+    monkeypatch.setattr(bench, 'FIXTURE', str(tmp_path))
+    apps, fillers = bench.enumerate_candidates(), bench.gen_fillers()
+    names = [c['name'] for c in apps + fillers]
+    small = bench.gen_pools(apps, fillers, {n: i for i, n in enumerate(names)})
+    # Resized, listed the other way round, and with an app nobody has placed.
+    new = {'name': 'aaa_new', 'kind': 'app', 'src': 'apps/aaa_new.py'}
+    large = bench.gen_pools([new] + apps[::-1], fillers[::-1],
+                            {n: -i for i, n in enumerate(names)})
+    for before, after in zip(small, large):
+        assert [row[0] for row in before] == [row[0] for row in after]
+        assert [row[0] for row in before[:2]] == ['terminal', 'game_of_life']
+        assert len({row[0] for row in before}) == len(before)
+    with pytest.raises(SystemExit, match='terminal'):
+        bench.gen_pools([c for c in apps if c['name'] != 'terminal'], fillers, {})
 
 
 def test_lifecycle_entry_point_is_thin():
@@ -784,7 +853,8 @@ def test_baseline_heap_size_rev_matches_summary():
 def _assert_lifecycle_evidence(records):
     """Three complete cycles whose disable rows show the app was released."""
     rows = {r['stage']: r for r in records
-            if str(r.get('stage', '')).startswith('lifecycle:')}
+            if str(r.get('stage', '')).startswith('lifecycle:')
+            and not r['stage'].startswith('lifecycle:warmup:')}
     for step in ('enable', 'launch', 'exit', 'disable'):
         got = [r for name, r in rows.items() if name.endswith(':' + step)]
         assert [r['status'] for r in got] == ['ok'] * 3, (step, got)
@@ -809,7 +879,9 @@ def test_baseline_measurements_hold_together():
     for base in (HEAPBENCH / 'baseline').iterdir():
         costs = profiler.parse_trace((base / 'load-costs.jsonl').read_text())
         assert {(c['app'], c['form']) for c in costs} == {
-            (c['name'], form) for c in bench.enumerate_candidates()
+            (name, form)
+            for name in json.loads((base / 'mpy-sizes.json').read_text())
+            if not name.startswith('filler')
             for form in ('frozen', 'uploaded')} | {('control', 'control')}
         assert all(c['status'] == 'ok' and not c['launch_exception']
                    for c in costs)
@@ -817,7 +889,19 @@ def test_baseline_measurements_hold_together():
         # Nothing the scripts keep is charged to the app.
         control = summary['load_cost_control']
         assert (control['delta_register'], control['delta_launch']) == (0, 0)
+        control = summary['lifecycle_control']
+        assert control['cycles_completed'] == 3
+        assert control['free_before'] == control['free_after']
         assert summary['capacity_inferred'] == []
+        for form, order in (('frozen', bench.capacity_order.FROZEN),
+                            ('uploaded', bench.capacity_order.UPLOADED)):
+            pool = (base / ('pool_%s.tsv' % form)).read_text().splitlines()[1:]
+            assert tuple(row.split('\t')[0] for row in pool) == order
+        faces = [r for r in profiler.parse_trace(
+            (base / 'raw' / 'lifecycle_overview.json').read_text())
+            if 'face_switch' in r.get('stage', '')]
+        assert [(r['status'], r['face']) for r in faces] == [
+            ('ok', 'TerminalApp'), ('ok', 'WeekClockApp')]
         assert summary['reboot']['failed'] == []
         repeat = summary['repeat_variance']
         assert (repeat['free_min'], repeat['free_max']) == (
@@ -843,7 +927,7 @@ def test_baseline_measurements_hold_together():
 
 def test_baseline_lifecycle_cycles_complete_and_release():
     traces = [p for p in (HEAPBENCH / 'baseline').glob('*/raw/lifecycle_*.json')
-              if not p.stem.endswith('_overview')]
+              if p.stem not in ('lifecycle_overview', 'lifecycle_control')]
     assert traces, 'no tracked lifecycle baseline'
     for path in traces:
         _assert_lifecycle_evidence(profiler.parse_trace(path.read_text()))
@@ -967,8 +1051,8 @@ def test_integration_lifecycle_releases_app(app, form):
 _PINNING_TRACE = '''
 import lifecycle_lib
 find, held = lifecycle_lib._new_instance, []
-def pin(system, before):
-    held.append(find(system, before))
+def pin(system, cls):
+    held.append(find(system, cls))
     return held[-1]
 lifecycle_lib._new_instance = pin
 lifecycle_lib.main()

@@ -77,18 +77,23 @@ def _parent_attrs(pkg_name, mod_name):
     return getattr(pkg, leaf, None) is not None
 
 
-def _new_instance(system, before):
-    """The ring member ``register`` added (the one not in ``before``).
+class _Control:
+    """Exists before it is registered, so any cost it shows is the trace's."""
+    NAME = 'Control'
 
-    A helper rather than an inline loop: its loop variable is local to the
-    call, so it cannot outlive the call and keep the instance -- and, for an
-    uploaded ``.mpy``, its bytecode -- alive across cycles. A lingering
-    reference would fail the next cycle's re-import with ``MemoryError``, a
-    trace artifact rather than OS behaviour.
+    def foreground(self):
+        pass
+
+
+def _new_instance(system, cls):
+    """The launcher app of class ``cls``, which ``register`` just added.
+
+    Found by name: a set of the members seen before would sit on the heap being
+    measured. A helper, so its loop variable cannot keep the instance alive.
     """
-    for candidate in list(system.launcher_ring) + list(system.quick_ring):
-        if id(candidate) not in before:
-            return candidate
+    for app in system.launcher_ring:
+        if type(app).__name__ == cls:
+            return app
     return None
 
 
@@ -174,131 +179,24 @@ def proxy_text(label, form, before, after, completed, cycles):
 def run_cycle(tracer, system, face, entry, form, spec, cycles):
     """Enable/launch/exit/disable ``spec`` ``cycles`` times; inspect each.
 
-    The trace holds no reference to the instance between cycles: it finds the
-    new ring member through a helper, removes it through an index-based
-    helper, and drops its local reference (plus a ``gc.collect()``) before
-    measuring free heap or starting the next cycle. For an uploaded app this
-    matters: a lingering reference would retain the previous cycle's ``.mpy``
-    bytecode and fail the next cycle's re-import with ``MemoryError`` -- a
-    trace artifact, not OS behaviour. The loop breaks (rather than returns) on
-    a failed cycle and the retention proxy is emitted afterwards, so partial
-    evidence is not lost.
+    A cycle with a control object comes first, so that whatever the trace itself
+    leaves behind is there before ``pre_enable`` is read. ``form='control'``
+    measures such an object, which shows what is still charged to an app.
     """
     label = entry['label']
+    cls = '_Control' if form == 'control' else spec[spec.rindex('.') + 1:]
+    top = spec[spec.index('.') + 1:spec.rindex('.')]
+    app = _Control() if form == 'control' else spec
+    _cycle(tracer, system, face, 'warmup', 'control', _Control(), '_Control',
+           None, 'first')
     pre_enable = common.free_after_collect()
     completed = 0
-    inst = None
     for n in range(1, cycles + 1):
-        attempt = 'first' if n == 1 else 'cycle{}'.format(n)
-
-        # enable
-        before = set(id(a) for a in system.launcher_ring) \
-            | set(id(a) for a in system.quick_ring)
-        exc_name = None
-        try:
-            # no_except=False (default): a failed import raises here and is
-            # classified below, instead of register() printing a traceback to
-            # stdout (which would pollute the JSON trace) and returning None.
-            system.register(spec)
-        except Exception as exc:  # noqa: BLE001
-            exc_name = type(exc).__name__
-        inst = _new_instance(system, before)
-        if exc_name is not None or inst is None:
-            tracer.checkpoint(
-                'lifecycle:{}:{}:enable'.format(label, attempt),
-                status='failed', app=label, form=form, attempt=attempt,
-                exception=exc_name or 'NotInRing',
-            )
-            tracer.note(
-                'enable failed for {} {} ({}): a skipped import is a failure, '
-                'not a success'.format(label, form, exc_name or 'NotInRing'),
-                app=label, form=form,
-            )
+        if not _cycle(tracer, system, face, label, form, app, cls, top,
+                      'first' if n == 1 else 'cycle{}'.format(n)):
             break
-        # Module name for the sys.modules / parent-attribute check. For an
-        # uploaded spec, register()'s top-level fallback imports the bare name
-        # (the uploaded apps/<name>.mpy), not apps.<name>, so derive it from
-        # the class that actually loaded rather than from the spec string.
-        mod_name = getattr(type(inst), '__module__', None) \
-            or spec[:spec.rindex('.')]
-        tracer.checkpoint(
-            'lifecycle:{}:{}:enable'.format(label, attempt),
-            sample_low=False, status='ok', app=label, form=form,
-            attempt=attempt, spec=spec, module=mod_name,
-        )
-
-        # Top-level upload fallback proof: for the uploaded form the class's
-        # __module__ must be the bare top-level name register()'s ImportError
-        # fallback imported (the uploaded apps/<name>.mpy), never apps.user.*
-        # (frozen). A module-name check recorded as a row -- the evidence the
-        # static fallback note used to stand in for.
-        if form == 'uploaded':
-            parts = spec.split('.')
-            top = parts[1] if len(parts) >= 3 else spec
-            actual = getattr(type(inst), '__module__', None)
-            tracer.checkpoint(
-                'lifecycle:{}:{}:origin'.format(label, attempt),
-                sample_low=False, status='ok' if actual == top else 'failed',
-                app=label, form=form, attempt=attempt,
-                class_module=actual, expected_top=top,
-                fallback_loaded=(actual == top),
-            )
-
-        # launch (foreground) -- low-water sampled across the draw
-        common.reset_low_water()
-        try:
-            system.switch(inst)
-            tracer.checkpoint(
-                'lifecycle:{}:{}:launch'.format(label, attempt),
-                sample_low=True, status='ok', app=label, form=form,
-                attempt=attempt,
-            )
-        except Exception as exc:  # noqa: BLE001
-            tracer.checkpoint(
-                'lifecycle:{}:{}:launch'.format(label, attempt),
-                status='failed', app=label, form=form, attempt=attempt,
-                exception=type(exc).__name__,
-            )
-            system.switch(face)
-            break
-
-        # exit (background) -- switch back to the face
-        try:
-            system.switch(face)
-            tracer.checkpoint(
-                'lifecycle:{}:{}:exit'.format(label, attempt),
-                sample_low=False, status='ok', app=label, form=form,
-                attempt=attempt,
-            )
-        except Exception as exc:  # noqa: BLE001
-            tracer.checkpoint(
-                'lifecycle:{}:{}:exit'.format(label, attempt),
-                status='failed', app=label, form=form, attempt=attempt,
-                exception=type(exc).__name__,
-            )
-            break
-
-        # disable: remove from the ring exactly as the Software app does
-        removed = _remove_from_ring(system, inst)
-        # Emitted at once and never bound to a name, so the findings dict is
-        # not on the heap the disable checkpoint measures.
-        tracer.note(**inspect(system, inst, mod_name, form,
-                              '{}:{}'.format(label, attempt)))
-        # Drop the trace's last reference before measuring. Read free only
-        # through the checkpoint: a probe in this frame can still see the
-        # instance through a stale VM stack slot left by the calls above.
-        inst = None
-        tracer.checkpoint(
-            'lifecycle:{}:{}:disable'.format(label, attempt),
-            sample_low=False, status='ok' if removed else 'failed',
-            app=label, form=form, attempt=attempt, removed=removed,
-        )
         completed = n
-
-    # Retention proxy: emitted after the last cycle and after a failed cycle
-    # (the loop breaks instead of returning), so partial evidence is not lost.
-    # A failed cycle may still hold the instance, so drop it before measuring.
-    inst = None
+    # Emitted after a failed cycle too, so partial evidence is not lost.
     post = common.free_after_collect()
     tracer.note(
         proxy_text(label, form, pre_enable, post, completed, cycles),
@@ -307,34 +205,96 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
     )
 
 
-def face_switch(tracer, system, face):
-    """Switch the current face to another registered face and back.
+def _cycle(tracer, system, face, label, form, app, cls, top, attempt):
+    """One enable/launch/exit/disable; return whether it completed.
 
-    The face-switch boundary the issue names: the saved face and another face
-    registered at boot (all ``[[watchface]]`` entries land in ``quick_ring``).
-    No app is involved -- this measures face-to-face switching on the quick
-    ring, distinct from the launch/exit cycles below.
+    A function of its own, so that its locals are gone when it returns.
     """
-    ring = list(system.quick_ring)
-    if len(ring) < 2:
-        tracer.checkpoint('lifecycle:face_switch', status='unavailable',
-                          reason='fewer than two faces registered at boot')
-        return
-    other = ring[1] if ring[0] is face else ring[0]
+    stage = 'lifecycle:{}:{}:'.format(label, attempt)
+    exc_name = None
     try:
-        system.switch(other)
-        tracer.checkpoint('lifecycle:face_switch:to', sample_low=True,
-                          status='ok', face_switch='to')
+        system.register(app)
+    except Exception as exc:  # noqa: BLE001 - recorded as a failed row
+        exc_name = type(exc).__name__
+    inst = _new_instance(system, cls)
+    if exc_name is not None or inst is None:
+        tracer.checkpoint(stage + 'enable', status='failed', app=label,
+                          form=form, attempt=attempt,
+                          exception=exc_name or 'NotInRing')
+        return False
+    # The module that actually loaded: register()'s fallback imports an upload
+    # by its bare name, not as apps.<name>.
+    mod_name = getattr(type(inst), '__module__', None)
+    tracer.checkpoint(stage + 'enable', status='ok', app=label, form=form,
+                      attempt=attempt, module=mod_name)
+    if form == 'uploaded':
+        # Proof that the .mpy was loaded rather than a frozen module.
+        tracer.checkpoint(stage + 'origin',
+                          status='ok' if mod_name == top else 'failed',
+                          app=label, form=form, attempt=attempt,
+                          class_module=mod_name, expected_top=top,
+                          fallback_loaded=(mod_name == top))
+
+    step = 'launch'
+    try:
+        common.reset_low_water()
+        system.switch(inst)
+        tracer.checkpoint(stage + step, sample_low=True, status='ok',
+                          app=label, form=form, attempt=attempt)
+        step = 'exit'
         system.switch(face)
-        tracer.checkpoint('lifecycle:face_switch:back', sample_low=False,
-                          status='ok', face_switch='back')
-    except Exception as exc:  # noqa: BLE001 - record, never crash the trace
-        tracer.checkpoint('lifecycle:face_switch', status='failed',
-                          exception=type(exc).__name__)
-        try:
+        tracer.checkpoint(stage + step, status='ok', app=label, form=form,
+                          attempt=attempt)
+    except Exception as exc:  # noqa: BLE001 - recorded as a failed row
+        tracer.checkpoint(stage + step, status='failed', app=label, form=form,
+                          attempt=attempt, exception=type(exc).__name__)
+        if step == 'launch':
             system.switch(face)
-        except Exception:  # noqa: BLE001
-            pass
+        return False
+
+    # disable: remove from the ring exactly as the Software app does
+    removed = _remove_from_ring(system, inst)
+    # Emitted at once and never bound to a name, so the findings dict is not on
+    # the heap the disable checkpoint measures.
+    tracer.note(**inspect(system, inst, mod_name, form,
+                          '{}:{}'.format(label, attempt)))
+    # Read free only through the checkpoint: a probe in this frame can still
+    # see the instance through a stale VM stack slot left by the calls above.
+    inst = None
+    tracer.checkpoint(stage + 'disable', status='ok' if removed else 'failed',
+                      app=label, form=form, attempt=attempt, removed=removed)
+    return True
+
+
+def face_switch(tracer, system, spec, faces):
+    """Change the watch face to ``spec`` and back, as the Faces app does.
+
+    ``faces`` is ``appregistry.faces_list``. The quick ring is no guide: past
+    its first entry it holds ordinary apps. The old face is dropped when it is
+    replaced, so each row is the difference between the two faces.
+    """
+    known = ['{}.{}App'.format(module, label) for module, label in faces]
+    current = type(system.quick_ring[0]).__name__
+    home = [f for f in known if f.endswith('.' + current)]
+    if spec not in known or not home or spec == home[0]:
+        tracer.checkpoint('lifecycle:face_switch', status='unavailable',
+                          reason='{} to {} is not a change of watch face'
+                          .format(current, spec))
+        return
+    home = home[0]
+    known = None
+    for step, target in (('to', spec), ('back', home)):
+        try:
+            common.reset_low_water()
+            system.register(target, watch_face=True)
+            system.switch(system.quick_ring[0])
+            tracer.checkpoint('lifecycle:face_switch:' + step, sample_low=True,
+                              status='ok', face_switch=step,
+                              face=type(system.app).__name__)
+        except Exception as exc:  # noqa: BLE001 - record, never crash
+            tracer.checkpoint('lifecycle:face_switch:' + step, status='failed',
+                              face=target, exception=type(exc).__name__)
+            return
 
 
 def shared_import_check(tracer, system, face, entries):
@@ -458,6 +418,7 @@ def main():
 
     if mode == 'case':
         entry = next((e for e in entries if e['label'] == case_label), None)
+        entries = None
         if entry is None:
             tracer.checkpoint('lifecycle:case', status='unavailable',
                               reason='no lifecycle entry for %s' % case_label)
@@ -472,7 +433,13 @@ def main():
                 run_cycle(tracer, system, face, entry, case_form, spec,
                           cycles)
     else:
-        face_switch(tracer, system, face)
-        shared_import_check(tracer, system, face, entries)
+        import appregistry
+
+        face = None  # or the replaced face would stay on the heap
+        face_switch(tracer, system,
+                    next(e['frozen'] for e in entries
+                         if e['label'] == 'terminal'),
+                    appregistry.faces_list)
+        shared_import_check(tracer, system, system.quick_ring[0], entries)
 
     sys.stdout.flush()

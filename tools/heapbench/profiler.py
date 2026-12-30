@@ -133,7 +133,10 @@ def _row_name(rec):
         parts = stage.split(':')
         if len(parts) >= 2 and parts[1] == 'face_switch':
             if len(parts) >= 3:
-                return 'face_switch ' + parts[2]
+                face = rec.get('face', '')
+                if face.endswith('App'):
+                    face = face[:-3]
+                return ('face_switch %s %s' % (parts[2], face)).rstrip()
             return 'face_switch'
         if len(parts) >= 4:
             label, attempt, phase = parts[1], parts[2], parts[3]
