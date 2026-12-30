@@ -1,8 +1,8 @@
 {
-  "generated_utc": "2026-12-30T11:30:47.321728+00:00",
-  "repo_rev": "58ae644",
-  "repo_rev_full": "58ae644d1efba96f486175a9e4d199d87f3d5688",
-  "tools_sha256": "3b8da4bd545131b163b4d806f13737115e0cb7fa83a0bffa2daf827530606b06",
+  "generated_utc": "2026-12-30T13:55:46.003218+00:00",
+  "repo_rev": "ff67786",
+  "repo_rev_full": "ff67786dba0de76d4e1d435730113cd901bea84b",
+  "tools_sha256": "a5ae12d0b65044a2209f1cd224ecfd2dae72ae2ccdf22ee1e2d27794e7a2e111",
   "heap_size_bytes": 42528,
   "appregistry_sha256": "26a505830d033d9b131557cf62fc3df16198d08da3db19b7a3062ae267141349",
   "candidates": {
@@ -24,8 +24,8 @@
       "exhausted": true,
       "launch_ms": {
         "n": 5,
-        "min": 10,
-        "median": 23,
+        "min": 9,
+        "median": 24,
         "max": 34
       }
     },
@@ -43,7 +43,7 @@
       "exhausted": true,
       "launch_ms": {
         "n": 3,
-        "min": 21,
+        "min": 20,
         "median": 30,
         "max": 34
       }
@@ -60,7 +60,7 @@
   },
   "probe_overhead": {
     "stages_compared": 16,
-    "wall_ms_instrumented_minus_control": 11,
+    "wall_ms_instrumented_minus_control": 20,
     "free_bytes_instrumented_minus_control": 0
   },
   "repeat_variance": {
