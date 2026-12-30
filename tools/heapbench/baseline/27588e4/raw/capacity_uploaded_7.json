@@ -1,0 +1,160 @@
+mem: total=6289, current=2783, peak=2783
+stack: 2688 out of 40000
+GC: total: 41536, used: 2384, free: 39152
+ No. of 1-blocks: 44, 2-blocks: 15, max blk sz: 12, max free sz: 2409
+{"low": null, "t_ms": 344816094, "status": "ok", "label": "workload:capacity", "free": 39152, "stage": "interpreter", "delta": null}
+mem: total=23996, current=13646, peak=13710
+stack: 2688 out of 40000
+GC: total: 41536, used: 12160, free: 29376
+ No. of 1-blocks: 250, 2-blocks: 61, max blk sz: 30, max free sz: 1710
+{"t_ms": 344816098, "low": null, "status": "ok", "label": "workload:capacity", "free": 29376, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40716, current=23498, peak=23658
+stack: 2688 out of 40000
+GC: total: 41536, used: 21296, free: 20240
+ No. of 1-blocks: 473, 2-blocks: 85, max blk sz: 30, max free sz: 1176
+{"low": null, "t_ms": 344816102, "status": "ok", "label": "workload:capacity", "free": 20240, "stage": "manager", "delta": 9136}
+mem: total=70897, current=32571, peak=33559
+stack: 2688 out of 40000
+GC: total: 41536, used: 26784, free: 14752
+ No. of 1-blocks: 622, 2-blocks: 100, max blk sz: 30, max free sz: 882
+{"low": null, "t_ms": 344816114, "status": "ok", "label": "workload:capacity", "free": 14752, "stage": "registered_defaults", "delta": 5488}
+mem: total=74755, current=33709, peak=34549
+stack: 2688 out of 40000
+GC: total: 41536, used: 26960, free: 14576
+ No. of 1-blocks: 627, 2-blocks: 100, max blk sz: 30, max free sz: 857
+{"low": null, "t_ms": 344816116, "status": "ok", "label": "workload:capacity", "free": 14576, "stage": "restored_settings", "delta": 176}
+mem: total=91485, current=47635, peak=47887
+stack: 2688 out of 40000
+GC: total: 41536, used: 27296, free: 14240
+ No. of 1-blocks: 629, 2-blocks: 100, max blk sz: 30, max free sz: 755
+{"low": 16, "t_ms": 344816160, "status": "ok", "label": "workload:capacity", "free": 14240, "stage": "first_face_draw", "delta": 336}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "terminal", "mpy_bytes": 1716, "t_ms": 344816168, "file": "apps/terminal.mpy", "app": "terminal", "kind": "note"}
+mem: total=188902, current=136953, peak=137241
+stack: 2176 out of 40000
+GC: total: 41536, used: 29920, free: 11616
+ No. of 1-blocks: 660, 2-blocks: 113, max blk sz: 30, max free sz: 380
+{"spec": "apps.terminal.TerminalApp", "status": "ok", "t_ms": 344816324, "kind": "face", "mpy_bytes": 1716, "delta": 2624, "label": "workload:capacity", "low": 0, "free": 11616, "app": "terminal", "launch_ms": 114, "attempt": "cold", "form": "uploaded", "stage": "app:terminal:cold"}
+mem: total=287882, current=229417, peak=229721
+stack: 2176 out of 40000
+GC: total: 41536, used: 30016, free: 11520
+ No. of 1-blocks: 660, 2-blocks: 113, max blk sz: 30, max free sz: 380
+{"spec": "apps.terminal.TerminalApp", "status": "ok", "t_ms": 344816480, "kind": "face", "mpy_bytes": 1716, "delta": 96, "label": "workload:capacity", "low": 0, "free": 11520, "app": "terminal", "launch_ms": 112, "attempt": "warm", "form": "uploaded", "stage": "app:terminal:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "game_of_life", "mpy_bytes": 5856, "t_ms": 344816484, "file": "apps/game_of_life.mpy", "app": "game_of_life", "kind": "note"}
+mem: total=349346, current=282622, peak=282730
+stack: 2176 out of 40000
+GC: total: 41536, used: 33104, free: 8432
+ No. of 1-blocks: 685, 2-blocks: 117, max blk sz: 32, max free sz: 348
+{"spec": "apps.game_of_life.GameOfLifeApp", "status": "ok", "t_ms": 344816560, "kind": "app", "mpy_bytes": 5856, "delta": 3088, "label": "workload:capacity", "low": 2032, "free": 8432, "app": "game_of_life", "launch_ms": 33, "attempt": "cold", "form": "uploaded", "stage": "app:game_of_life:cold"}
+mem: total=400836, current=330504, peak=330612
+stack: 2176 out of 40000
+GC: total: 41536, used: 33120, free: 8416
+ No. of 1-blocks: 686, 2-blocks: 117, max blk sz: 32, max free sz: 348
+{"spec": "apps.game_of_life.GameOfLifeApp", "status": "ok", "t_ms": 344816635, "kind": "app", "mpy_bytes": 5856, "delta": 16, "label": "workload:capacity", "low": 1840, "free": 8416, "app": "game_of_life", "launch_ms": 32, "attempt": "warm", "form": "uploaded", "stage": "app:game_of_life:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "read_me", "mpy_bytes": 244, "t_ms": 344816638, "file": "apps/read_me.mpy", "app": "read_me", "kind": "note"}
+mem: total=455317, current=372555, peak=372771
+stack: 2176 out of 40000
+GC: total: 41536, used: 33504, free: 8032
+ No. of 1-blocks: 694, 2-blocks: 120, max blk sz: 32, max free sz: 348
+{"spec": "apps.read_me.ReadMeApp", "status": "ok", "t_ms": 344816726, "kind": "app", "mpy_bytes": 244, "delta": 384, "label": "workload:capacity", "low": 16, "free": 8032, "app": "read_me", "launch_ms": 47, "attempt": "cold", "form": "uploaded", "stage": "app:read_me:cold"}
+mem: total=503894, current=412784, peak=413000
+stack: 2176 out of 40000
+GC: total: 41536, used: 33504, free: 8032
+ No. of 1-blocks: 694, 2-blocks: 120, max blk sz: 32, max free sz: 348
+{"spec": "apps.read_me.ReadMeApp", "status": "ok", "t_ms": 344816811, "kind": "app", "mpy_bytes": 244, "delta": 0, "label": "workload:capacity", "low": 0, "free": 8032, "app": "read_me", "launch_ms": 44, "attempt": "warm", "form": "uploaded", "stage": "app:read_me:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "hello", "mpy_bytes": 277, "t_ms": 344816813, "file": "apps/hello.mpy", "app": "hello", "kind": "note"}
+mem: total=541005, current=440127, peak=440343
+stack: 2176 out of 40000
+GC: total: 41536, used: 34096, free: 7440
+ No. of 1-blocks: 704, 2-blocks: 123, max blk sz: 32, max free sz: 348
+{"spec": "apps.hello.HelloApp", "status": "ok", "t_ms": 344816880, "kind": "app", "mpy_bytes": 277, "delta": 592, "label": "workload:capacity", "low": 16, "free": 7440, "app": "hello", "launch_ms": 27, "attempt": "cold", "form": "uploaded", "stage": "app:hello:cold"}
+mem: total=572060, current=465530, peak=465746
+stack: 2176 out of 40000
+GC: total: 41536, used: 34096, free: 7440
+ No. of 1-blocks: 704, 2-blocks: 123, max blk sz: 32, max free sz: 348
+{"spec": "apps.hello.HelloApp", "status": "ok", "t_ms": 344816947, "kind": "app", "mpy_bytes": 277, "delta": 0, "label": "workload:capacity", "low": 0, "free": 7440, "app": "hello", "launch_ms": 27, "attempt": "warm", "form": "uploaded", "stage": "app:hello:warm"}
+{"t_ms": 0, "stage": "app:week_clock:already-enabled", "app": "week_clock", "form": "uploaded", "spec": "apps.week_clock.WeekClockApp", "status": "already-enabled"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "haiku", "mpy_bytes": 535, "t_ms": 344816950, "file": "apps/haiku.mpy", "app": "haiku", "kind": "note"}
+mem: total=630404, current=510129, peak=510429
+stack: 2176 out of 40000
+GC: total: 41536, used: 35088, free: 6448
+ No. of 1-blocks: 716, 2-blocks: 127, max blk sz: 32, max free sz: 287
+{"spec": "apps.haiku.HaikuApp", "status": "ok", "t_ms": 344817036, "kind": "app", "mpy_bytes": 535, "delta": 992, "label": "workload:capacity", "low": 0, "free": 6448, "app": "haiku", "launch_ms": 45, "attempt": "cold", "form": "uploaded", "stage": "app:haiku:cold"}
+mem: total=681702, current=552203, peak=552503
+stack: 2176 out of 40000
+GC: total: 41536, used: 35088, free: 6448
+ No. of 1-blocks: 716, 2-blocks: 127, max blk sz: 32, max free sz: 225
+{"spec": "apps.haiku.HaikuApp", "status": "ok", "t_ms": 344817119, "kind": "app", "mpy_bytes": 535, "delta": 0, "label": "workload:capacity", "low": 0, "free": 6448, "app": "haiku", "launch_ms": 44, "attempt": "warm", "form": "uploaded", "stage": "app:haiku:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "flashlight", "mpy_bytes": 572, "t_ms": 344817122, "file": "apps/flashlight.mpy", "app": "flashlight", "kind": "note"}
+mem: total=706017, current=568679, peak=569047
+stack: 2176 out of 40000
+GC: total: 41536, used: 35904, free: 5632
+ No. of 1-blocks: 725, 2-blocks: 128, max blk sz: 32, max free sz: 234
+{"spec": "apps.flashlight.FlashlightApp", "status": "ok", "t_ms": 344817178, "kind": "app", "mpy_bytes": 572, "delta": 816, "label": "workload:capacity", "low": 4064, "free": 5632, "app": "flashlight", "launch_ms": 13, "attempt": "cold", "form": "uploaded", "stage": "app:flashlight:cold"}
+mem: total=723541, current=582703, peak=582791
+stack: 2176 out of 40000
+GC: total: 41536, used: 35904, free: 5632
+ No. of 1-blocks: 725, 2-blocks: 128, max blk sz: 32, max free sz: 234
+{"spec": "apps.flashlight.FlashlightApp", "status": "ok", "t_ms": 344817234, "kind": "app", "mpy_bytes": 572, "delta": 0, "label": "workload:capacity", "low": 1600, "free": 5632, "app": "flashlight", "launch_ms": 14, "attempt": "warm", "form": "uploaded", "stage": "app:flashlight:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "resistor_clock", "mpy_bytes": 802, "t_ms": 344817237, "file": "apps/resistor_clock.mpy", "app": "resistor_clock", "kind": "note"}
+mem: total=751603, current=600948, peak=601152
+stack: 2176 out of 40000
+GC: total: 41536, used: 37520, free: 4016
+ No. of 1-blocks: 744, 2-blocks: 130, max blk sz: 37, max free sz: 121
+{"spec": "apps.resistor_clock.ResistorClockApp", "status": "ok", "t_ms": 344817296, "kind": "face", "mpy_bytes": 802, "delta": 1616, "label": "workload:capacity", "low": 992, "free": 4016, "app": "resistor_clock", "launch_ms": 21, "attempt": "cold", "form": "uploaded", "stage": "app:resistor_clock:cold"}
+mem: total=771751, current=615808, peak=616012
+stack: 2176 out of 40000
+GC: total: 41536, used: 37536, free: 4000
+ No. of 1-blocks: 745, 2-blocks: 130, max blk sz: 37, max free sz: 88
+{"spec": "apps.resistor_clock.ResistorClockApp", "status": "ok", "t_ms": 344817354, "kind": "face", "mpy_bytes": 802, "delta": 16, "label": "workload:capacity", "low": 32, "free": 4000, "app": "resistor_clock", "launch_ms": 19, "attempt": "warm", "form": "uploaded", "stage": "app:resistor_clock:warm"}
+{"via": "__globals__", "form": "uploaded", "text": "origin", "label": "workload:capacity", "class_module": "chrono", "mpy_bytes": 848, "t_ms": 344817356, "file": "apps/chrono.mpy", "app": "chrono", "kind": "note"}
+mem: total=805817, current=636454, peak=636882
+stack: 2176 out of 40000
+GC: total: 41536, used: 38608, free: 2928
+ No. of 1-blocks: 758, 2-blocks: 134, max blk sz: 37, max free sz: 78
+{"spec": "apps.chrono.ChronoApp", "status": "ok", "t_ms": 344817418, "kind": "face", "mpy_bytes": 848, "delta": 1072, "label": "workload:capacity", "low": 64, "free": 2928, "app": "chrono", "launch_ms": 23, "attempt": "cold", "form": "uploaded", "stage": "app:chrono:cold"}
+mem: total=832843, current=654488, peak=654916
+stack: 2176 out of 40000
+GC: total: 41536, used: 38608, free: 2928
+ No. of 1-blocks: 758, 2-blocks: 134, max blk sz: 37, max free sz: 81
+{"spec": "apps.chrono.ChronoApp", "status": "ok", "t_ms": 344817479, "kind": "face", "mpy_bytes": 848, "delta": 0, "label": "workload:capacity", "low": 48, "free": 2928, "app": "chrono", "launch_ms": 22, "attempt": "warm", "form": "uploaded", "stage": "app:chrono:warm"}
+{"form": "uploaded", "attempt": "register", "spec": "apps.template.TemplateApp", "mpy_bytes": 864, "stage": "app:template:register", "status": "failed", "kind": "app", "exception": "MemoryError", "app": "template"}
+{"t_ms": 0, "stage": "app:dual_clock:not-attempted", "app": "dual_clock", "form": "uploaded", "spec": "apps.dual_clock.DualClockApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:faces:not-attempted", "app": "faces", "form": "uploaded", "spec": "apps.faces.FacesApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:fibonacci_clock:not-attempted", "app": "fibonacci_clock", "form": "uploaded", "spec": "apps.fibonacci_clock.FibonacciClockApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:heart:not-attempted", "app": "heart", "form": "uploaded", "spec": "apps.heart.HeartApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:sports:not-attempted", "app": "sports", "form": "uploaded", "spec": "apps.sports.SportsApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:clock:not-attempted", "app": "clock", "form": "uploaded", "spec": "apps.clock.ClockApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:phone_finder:not-attempted", "app": "phone_finder", "form": "uploaded", "spec": "apps.phone_finder.PhoneFinderApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:stopwatch:not-attempted", "app": "stopwatch", "form": "uploaded", "spec": "apps.stopwatch.StopwatchApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:beacon:not-attempted", "app": "beacon", "form": "uploaded", "spec": "apps.beacon.BeaconApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:level:not-attempted", "app": "level", "form": "uploaded", "spec": "apps.level.LevelApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:morse:not-attempted", "app": "morse", "form": "uploaded", "spec": "apps.morse.MorseApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:word_clock:not-attempted", "app": "word_clock", "form": "uploaded", "spec": "apps.word_clock.WordClockApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:calculator:not-attempted", "app": "calculator", "form": "uploaded", "spec": "apps.calculator.CalculatorApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:weather:not-attempted", "app": "weather", "form": "uploaded", "spec": "apps.weather.WeatherApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:timer:not-attempted", "app": "timer", "form": "uploaded", "spec": "apps.timer.TimerApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:snake:not-attempted", "app": "snake", "form": "uploaded", "spec": "apps.snake.SnakeApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:gallery:not-attempted", "app": "gallery", "form": "uploaded", "spec": "apps.gallery.GalleryApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:pixel_clock:not-attempted", "app": "pixel_clock", "form": "uploaded", "spec": "apps.pixel_clock.PixelClockApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:music_player:not-attempted", "app": "music_player", "form": "uploaded", "spec": "apps.music_player.MusicPlayerApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:four_in_a_row:not-attempted", "app": "four_in_a_row", "form": "uploaded", "spec": "apps.four_in_a_row.FourInARowApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:play2048:not-attempted", "app": "play2048", "form": "uploaded", "spec": "apps.play2048.Play2048App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:puzzle15:not-attempted", "app": "puzzle15", "form": "uploaded", "spec": "apps.puzzle15.Puzzle15App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:demo:not-attempted", "app": "demo", "form": "uploaded", "spec": "apps.demo.DemoApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:papier:not-attempted", "app": "papier", "form": "uploaded", "spec": "apps.papier.PapierApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:pomodoro:not-attempted", "app": "pomodoro", "form": "uploaded", "spec": "apps.pomodoro.PomodoroApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:test:not-attempted", "app": "test", "form": "uploaded", "spec": "apps.test.TestApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:alarm:not-attempted", "app": "alarm", "form": "uploaded", "spec": "apps.alarm.AlarmApp", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler00:not-attempted", "app": "filler00", "form": "uploaded", "spec": "apps.filler00.Filler00App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler01:not-attempted", "app": "filler01", "form": "uploaded", "spec": "apps.filler01.Filler01App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler02:not-attempted", "app": "filler02", "form": "uploaded", "spec": "apps.filler02.Filler02App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler03:not-attempted", "app": "filler03", "form": "uploaded", "spec": "apps.filler03.Filler03App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler04:not-attempted", "app": "filler04", "form": "uploaded", "spec": "apps.filler04.Filler04App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler05:not-attempted", "app": "filler05", "form": "uploaded", "spec": "apps.filler05.Filler05App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler06:not-attempted", "app": "filler06", "form": "uploaded", "spec": "apps.filler06.Filler06App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler07:not-attempted", "app": "filler07", "form": "uploaded", "spec": "apps.filler07.Filler07App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler08:not-attempted", "app": "filler08", "form": "uploaded", "spec": "apps.filler08.Filler08App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler09:not-attempted", "app": "filler09", "form": "uploaded", "spec": "apps.filler09.Filler09App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler10:not-attempted", "app": "filler10", "form": "uploaded", "spec": "apps.filler10.Filler10App", "status": "not-attempted"}
+{"t_ms": 0, "stage": "app:filler11:not-attempted", "app": "filler11", "form": "uploaded", "spec": "apps.filler11.Filler11App", "status": "not-attempted"}
+{"text": "summary", "kind": "note", "summary": {"failed": 1, "first_failure": {"spec": "apps.template.TemplateApp", "stage": "register", "exception": "MemoryError", "label": "template"}, "set": "uploaded", "enabled": 8, "usable": 8}, "t_ms": 0}

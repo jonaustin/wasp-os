@@ -1,0 +1,30 @@
+mem: total=5858, current=2424, peak=2432
+stack: 2464 out of 40000
+GC: total: 41536, used: 2112, free: 39424
+ No. of 1-blocks: 42, 2-blocks: 14, max blk sz: 12, max free sz: 2432
+{"low": null, "t_ms": 344825850, "status": "ok", "label": "workload:installed", "free": 39424, "stage": "interpreter", "delta": null}
+mem: total=23565, current=13287, peak=13351
+stack: 2464 out of 40000
+GC: total: 41536, used: 11888, free: 29648
+ No. of 1-blocks: 248, 2-blocks: 60, max blk sz: 30, max free sz: 1727
+{"t_ms": 344825853, "low": null, "status": "ok", "label": "workload:installed", "free": 29648, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40314, current=23112, peak=23272
+stack: 2464 out of 40000
+GC: total: 41536, used: 20976, free: 20560
+ No. of 1-blocks: 473, 2-blocks: 84, max blk sz: 30, max free sz: 1195
+{"low": null, "t_ms": 344825856, "status": "ok", "label": "workload:installed", "free": 20560, "stage": "manager", "delta": 9088}
+mem: total=83423, current=35977, peak=36965
+stack: 2464 out of 40000
+GC: total: 41536, used: 28752, free: 12784
+ No. of 1-blocks: 688, 2-blocks: 105, max blk sz: 30, max free sz: 759
+{"low": null, "t_ms": 344825867, "status": "ok", "label": "workload:installed", "free": 12784, "stage": "registered_defaults", "delta": 7776}
+mem: total=91048, current=38115, peak=39115
+stack: 2464 out of 40000
+GC: total: 41536, used: 28912, free: 12624
+ No. of 1-blocks: 685, 2-blocks: 102, max blk sz: 30, max free sz: 699
+{"low": null, "t_ms": 344825870, "status": "ok", "label": "workload:installed", "free": 12624, "stage": "restored_settings", "delta": 160}
+mem: total=107778, current=52041, peak=52293
+stack: 2464 out of 40000
+GC: total: 41536, used: 29248, free: 12288
+ No. of 1-blocks: 687, 2-blocks: 102, max blk sz: 30, max free sz: 656
+{"low": 16, "t_ms": 344825901, "status": "ok", "label": "workload:installed", "free": 12288, "stage": "first_face_draw", "delta": 336}
