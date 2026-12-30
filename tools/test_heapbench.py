@@ -820,6 +820,40 @@ def test_failed_return_home_is_not_a_launch(monkeypatch, tmp_path,
     assert (s['enabled'], s['usable'], s['failed']) == (1, 0, 1)
     assert s['first_failure']['label'] == 'a'
     assert s['not_attempted'] == 1
+    assert host._settings['apps'] == []
+
+
+def test_app_that_cannot_be_saved_as_enabled_is_not_usable(
+        monkeypatch, tmp_path):
+    class Full(list):
+        def append(self, spec):
+            if 'BApp' in spec:
+                raise MemoryError
+            super().append(spec)
+    host = _WorkloadHost(monkeypatch, ['a', 'b', 'c'])
+    host._settings['apps'] = Full()
+    target = host.capacity(tmp_path)
+    assert host._settings['apps'] == ['apps.user.a.AApp']
+    assert [type(app).__name__ for app in host.launcher_ring] == ['AApp']
+
+    # The host must neither restore it nor count it.
+    asked = []
+
+    def run_trace(out, script, args, dest, apps):
+        asked.append(apps)
+        rows = target if args[0] == 'capacity' else [
+            _app_rec('Any', 'frozen', step, 'ok', kind=spec.split('.')[-1],
+                     spec=spec.rpartition('.')[0])
+            for spec in apps for step in ('restored', 'relaunched')]
+        return '\n'.join(map(json.dumps, rows))
+    monkeypatch.setattr(bench, 'run_trace', run_trace)
+    recs = bench.run_capacity('out', 'raw', 'frozen', [
+        (a, 'app', 'frozen', None, 'apps.user.%s.%s' % (a, bench._pascal(a)))
+        for a in 'abc'], 0)
+    assert asked == [[], ['apps.user.a.AApp']]
+    s = profiler.compute_capacity(recs)['frozen']
+    assert (s['enabled'], s['usable'], s['failed']) == (1, 1, 1)
+    assert s['first_failure']['label'] == 'b'
 
 
 @pytest.mark.parametrize('fail_return, ok', [

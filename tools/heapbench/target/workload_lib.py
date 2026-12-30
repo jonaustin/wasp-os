@@ -240,7 +240,11 @@ def _leave(system):
 
 
 def _try_app(tracer, system, summ, row):
-    """Enable one candidate and launch it twice; return the failure, if any."""
+    """Enable one candidate and launch it twice; return the failure, if any.
+
+    The relaunch row is what marks an app as working, so everything else that
+    can fail comes before it.
+    """
     label, kind, form, mpy_bytes, spec = row
     stage = 'register'
     inst = None
@@ -251,6 +255,8 @@ def _try_app(tracer, system, summ, row):
         before = None
         if inst is None:
             raise RuntimeError
+        # The Software app saves the enabled list, and the manager keeps it.
+        system._settings.setdefault('apps', []).append(spec)
         summ['enabled'] += 1
         origin = _origin(inst)
         tracer.note('origin', app=label, form=form, mpy_bytes=mpy_bytes,
@@ -259,8 +265,6 @@ def _try_app(tracer, system, summ, row):
         for stage in ('cold', 'warm'):
             _launch(tracer, system, inst, label, form, kind, spec, mpy_bytes,
                     stage)
-        # The Software app saves the enabled list, and the manager keeps it.
-        system._settings.setdefault('apps', []).append(spec)
         summ['usable'] += 1
         return None
     except Exception as exc:  # noqa: BLE001 - classify, never swallow
@@ -270,6 +274,8 @@ def _try_app(tracer, system, summ, row):
     _leave(system)
     if inst in system.launcher_ring:
         system.launcher_ring.remove(inst)
+    if spec in system._settings.get('apps', ()):
+        system._settings['apps'].remove(spec)
     inst = None
     _record_failure(tracer, summ, label, form, kind, spec, mpy_bytes,
                     exc_name, stage=stage)
