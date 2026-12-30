@@ -19,7 +19,7 @@ import weakref
 
 import pytest
 
-from wasptool import apps, cli
+from wasptool import apps, ble, cli
 from wasptool.repl import ReplError
 
 
@@ -54,6 +54,19 @@ class WeekClockApp:
     NAME = 'WeekClk'
 
 
+class GameOfLifeApp:
+    NAME = 'GameOfLife'
+
+
+class MemoryClockApp:
+    """A built-in face that does not load, as a full flash would leave it."""
+
+    def __init__(self):
+        raise MemoryError('memory allocation failed, allocating 4096 bytes')
+
+
+ADDRESS = 'DD:ED:1A:F1:F1:7A'
+
 SOFTWARE = (
     ('apps.user.alarm', 'Alarm'),
     ('apps.user.calculator', 'Calculator'),
@@ -71,6 +84,10 @@ CLASSES = {
     'apps.snake.SnakeApp': SnakeApp,
     'apps.broken.BrokenApp': BrokenApp,
     'apps.terminal.TerminalApp': TerminalApp,
+    'apps.game_of_life.GameOfLifeApp': GameOfLifeApp,
+    'apps.user.game_of_life.GameOfLifeApp': GameOfLifeApp,
+    'apps.user.terminal.TerminalApp': TerminalApp,
+    'apps.user.memory_clock.MemoryClockApp': MemoryClockApp,
 }
 
 
@@ -200,7 +217,48 @@ def watch(monkeypatch, tmp_path):
         return e.value.code
 
     return types.SimpleNamespace(run=run, repl=repl, system=system,
-                                 sessions=sessions, tmp=tmp_path)
+                                 sessions=sessions, tmp=tmp_path,
+                                 registry=appregistry)
+
+
+@pytest.fixture
+def switching(watch, monkeypatch):
+    """"wasptool app switch" against the fake watch: its restart and its
+    second connection are recorded, and the watch can be made unreachable
+    after it.
+    """
+    restarted = []
+    connects = []
+    state = types.SimpleNamespace(back=True)
+
+    async def reset(repl, bootloader=False):
+        restarted.append(bootloader)
+    monkeypatch.setattr(apps.watch, 'reset', reset)
+
+    @contextlib.asynccontextmanager
+    async def console(args, wait=None):
+        connects.append(args)
+        if len(connects) > 1 and not state.back:
+            raise ble.NotFound('the watch has not come back')
+        # As the real one does: the watch this run switched
+        args.device = args.device or ADDRESS
+        yield watch.repl
+
+    monkeypatch.setattr(cli, '_switch_console', console)
+
+    def builtin(name, label, faces=True):
+        """Add a name to the firmware the watch reports as running."""
+        if faces:
+            watch.registry.faces_list = list(watch.registry.faces_list) \
+                + [(f'apps.user.{name}', label)]
+        else:
+            watch.registry.software_list = list(watch.registry.software_list) \
+                + [(f'apps.user.{name}', label)]
+
+    return types.SimpleNamespace(watch=watch, run=watch.run,
+                                 restarted=restarted, connects=connects,
+                                 state=state, builtin=builtin,
+                                 tmp=watch.tmp)
 
 
 def fake_mpy_cross(tmp_path, version='1.24.0'):
@@ -728,3 +786,211 @@ def test_uploaded_without_an_apps_dir(monkeypatch):
     monkeypatch.setattr(os, 'ilistdir', no_dir, raising=False)
     repl = SimRepl()
     assert asyncio.run(apps._uploaded(repl)) == set()
+
+
+# The switch step: uploads the firmware now has built in, moved to the
+# built-in copies and deleted.
+
+def uploaded_face(tmp, name='terminal'):
+    (tmp / 'apps' / f'{name}.mpy').write_bytes(b'x')
+
+
+def test_switch_prompt_layout():
+    cat = apps.Catalog(SOFTWARE, FACES, ['terminal', 'game_of_life'],
+                       [], 'TerminalApp', 'apps.terminal.TerminalApp',
+                       None, ['terminal'])
+    assert apps.switch_prompt(cat, [('game_of_life', False),
+                                    ('terminal', True)]) == (
+        'Installed. These uploads are now built in:\n'
+        '  game_of_life   off\n'
+        '  terminal       in use as your watch face')
+
+
+def test_switch_prompt_fits_80_columns():
+    names = ['a_very_long_uploaded_face_name', 'another_long_uploaded_face']
+    cat = apps.Catalog(SOFTWARE, FACES, names,
+                       [], 'TerminalApp', None, None, [])
+    out = apps.switch_prompt(cat, [(n, True) for n in names])
+    assert all(len(line) <= 80 for line in out.splitlines())
+
+
+def test_switch_moves_the_face_and_deletes_the_uploads(switching, capsys):
+    switching.builtin('terminal', 'Terminal')
+    switching.builtin('game_of_life', 'Game Of Life', faces=False)
+    tmp = switching.tmp
+    uploaded_face(tmp)
+    (tmp / 'apps' / 'game_of_life.mpy').write_bytes(b'x')
+    switching.watch.system.quick_ring[0] = \
+        CLASSES['apps.terminal.TerminalApp']()
+    switching.watch.system.app = switching.watch.system.quick_ring[0]
+    switching.watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    switching.watch.system._settings['wasptool_faces'] = ['terminal']
+
+    assert switching.run('app', 'switch', '--yes') == 0
+    out = capsys.readouterr().out
+    # --yes answers the question, so it is not asked
+    assert out == (
+        'Installed. These uploads are now built in:\n'
+        '  game_of_life   off\n'
+        '  terminal       in use as your watch face\n'
+        'Watch face   terminal (built in)\n'
+        'Deleted      game_of_life, terminal\n'
+        'RAM free     18 KB\n'
+    )
+    assert all(len(line) <= 80 for line in out.splitlines())
+    # The built-in copy is the face now, saved before anything was deleted
+    assert switching.watch.system.get_setting(
+        'face') == 'apps.user.terminal.TerminalApp'
+    assert type(switching.watch.system.quick_ring[0]).__name__ == 'TerminalApp'
+    # Game of Life was off and is still off, and the uploads are gone
+    assert switching.watch.system.get_setting('apps') is None
+    assert not (tmp / 'apps' / 'terminal.mpy').exists()
+    assert not (tmp / 'apps' / 'game_of_life.mpy').exists()
+    assert switching.restarted == [False]
+    # The result was read from the watch that was switched
+    assert [c.device for c in switching.connects] == [ADDRESS, ADDRESS]
+
+
+def test_switch_report_and_the_watch_not_back(switching, capsys):
+    switching.builtin('terminal', 'Terminal')
+    uploaded_face(switching.tmp)
+    switching.watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    switching.state.back = False
+    assert switching.run('app', 'switch', '--yes') == 0
+    out = capsys.readouterr().out
+    assert 'Watch face   terminal (built in)\n' in out
+    assert 'Deleted      terminal\n' in out
+    assert 'RAM free     n/a\n' in out
+    assert 'The watch has not been reached again.' in out
+    assert all(len(line) <= 80 for line in out.splitlines())
+
+
+def test_switch_report_layout():
+    result = apps.Switched(['game_of_life', 'terminal'], 'terminal')
+    out = apps.switch_report(result, 'apps.user.terminal.TerminalApp', 12288)
+    assert out == ('Watch face   terminal (built in)\n'
+                   'Deleted      game_of_life, terminal\n'
+                   'RAM free     12 KB')
+    assert all(len(line) <= 80 for line in out.splitlines())
+
+
+def test_switch_asks_and_answers(switching, monkeypatch, capsys):
+    switching.builtin('terminal', 'Terminal')
+    uploaded_face(switching.tmp)
+    switching.watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    asked = []
+
+    def answer(question):
+        asked.append(question)
+        return 'n'
+    monkeypatch.setattr('sys.stdin.isatty', lambda: True)
+    monkeypatch.setattr('builtins.input', answer)
+    assert switching.run('app', 'switch') == 0
+    out = capsys.readouterr().out
+    assert asked == ['Switch to the built-in versions and delete the '
+                     'uploads? [Y/n] ']
+    assert 'The watch keeps using the uploads.' in out
+    # Nothing changed: the upload is still the face and the file is there
+    assert switching.watch.system.get_setting(
+        'face') == 'apps.terminal.TerminalApp'
+    assert (switching.tmp / 'apps' / 'terminal.mpy').exists()
+    assert not switching.restarted
+
+    # Yes, this time: the switch is done
+    monkeypatch.setattr('builtins.input', lambda q: 'y')
+    assert switching.run('app', 'switch') == 0
+    assert switching.watch.system.get_setting(
+        'face') == 'apps.user.terminal.TerminalApp'
+    assert not (switching.tmp / 'apps' / 'terminal.mpy').exists()
+
+
+def test_switch_takes_ctrl_d_for_no(switching, monkeypatch, capsys):
+    switching.builtin('terminal', 'Terminal')
+    uploaded_face(switching.tmp)
+
+    def interrupted(question):
+        raise EOFError
+    monkeypatch.setattr('sys.stdin.isatty', lambda: True)
+    monkeypatch.setattr('builtins.input', interrupted)
+    assert switching.run('app', 'switch') == 0
+    assert 'The watch keeps using the uploads.' in capsys.readouterr().out
+    assert (switching.tmp / 'apps' / 'terminal.mpy').exists()
+    assert not switching.restarted
+
+
+def test_switch_with_no_terminal_changes_nothing(switching, monkeypatch,
+                                                 capsys):
+    switching.builtin('terminal', 'Terminal')
+    uploaded_face(switching.tmp)
+    switching.watch.system._settings['face'] = 'apps.terminal.TerminalApp'
+    monkeypatch.setattr('sys.stdin.isatty', lambda: False)
+    assert switching.run('app', 'switch') == 0
+    out = capsys.readouterr().out
+    assert 'no terminal to ask on' in out
+    assert '--yes' in out
+    assert switching.watch.system.get_setting(
+        'face') == 'apps.terminal.TerminalApp'
+    assert (switching.tmp / 'apps' / 'terminal.mpy').exists()
+    assert not switching.restarted
+
+
+def test_switch_with_no_matching_uploads_asks_nothing(switching, capsys):
+    (switching.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
+    assert switching.run('app', 'switch', '--yes') == 0
+    assert capsys.readouterr().out == ''
+    assert (switching.tmp / 'apps' / 'snake.mpy').exists()
+    assert not switching.restarted
+    assert len(switching.connects) == 1
+
+
+def test_switch_keeps_an_upload_that_is_not_built_in(switching):
+    switching.builtin('terminal', 'Terminal')
+    uploaded_face(switching.tmp)
+    (switching.tmp / 'apps' / 'snake.mpy').write_bytes(b'x')
+    switching.watch.system.save_settings(apps=['apps.snake.SnakeApp'])
+    assert switching.run('app', 'switch', '--yes') == 0
+    assert (switching.tmp / 'apps' / 'snake.mpy').exists()
+    assert switching.watch.system.get_setting(
+        'apps') == ['apps.snake.SnakeApp']
+
+
+def test_switch_keeps_an_app_that_was_on(switching):
+    switching.builtin('game_of_life', 'Game Of Life', faces=False)
+    tmp = switching.tmp
+    (tmp / 'apps' / 'game_of_life.mpy').write_text(
+        "class GameOfLifeApp:\n    NAME = 'GameOfLife'\n")
+    switching.watch.system.register('apps.game_of_life.GameOfLifeApp')
+    switching.watch.system.save_settings(
+        apps=['apps.game_of_life.GameOfLifeApp'])
+    assert switching.run('app', 'switch', '--yes') == 0
+    # On before and after, now naming the built-in module
+    assert switching.watch.system.get_setting(
+        'apps') == ['apps.user.game_of_life.GameOfLifeApp']
+    assert len([a for a in switching.watch.system.launcher_ring
+                if type(a).__name__ == 'GameOfLifeApp']) == 1
+    assert not (tmp / 'apps' / 'game_of_life.mpy').exists()
+
+
+def test_switch_keeps_the_uploads_when_the_builtin_face_does_not_load(
+        switching, capsys):
+    switching.builtin('memory_clock', 'Memory Clock')
+    switching.builtin('game_of_life', 'Game Of Life', faces=False)
+    tmp = switching.tmp
+    (tmp / 'apps' / 'memory_clock.mpy').write_bytes(b'x')
+    (tmp / 'apps' / 'game_of_life.mpy').write_bytes(b'x')
+    face = 'apps.memory_clock.MemoryClockApp'
+    switching.watch.system._settings['face'] = face
+    ring0 = CLASSES['apps.terminal.TerminalApp']()
+    switching.watch.system.quick_ring[0] = ring0
+    switching.watch.system.app = switching.watch.system.quick_ring[0]
+
+    assert switching.run('app', 'switch', '--yes') == 1
+    err = capsys.readouterr().err
+    assert 'memory_clock' in err and 'MemoryError' in err
+    # No upload goes: the watch is still on the face it had
+    assert (tmp / 'apps' / 'memory_clock.mpy').exists()
+    assert (tmp / 'apps' / 'game_of_life.mpy').exists()
+    assert switching.watch.system.get_setting('face') \
+        == 'apps.memory_clock.MemoryClockApp'
+    assert switching.watch.system.get_setting('apps') is None
+    assert not switching.restarted

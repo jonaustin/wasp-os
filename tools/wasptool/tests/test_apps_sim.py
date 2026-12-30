@@ -161,6 +161,10 @@ BROKEN = ("class BrokenApp:\n"
           "    def __init__(self):\n"
           "        raise MemoryError('out of memory')\n")
 CALC_UP = "class CalculatorApp:\n    NAME = 'CalcUpload'\n"
+CHRONO_UP = ("class ChronoApp:\n"
+             "    NAME = 'ChronoUpload'\n"
+             "    def foreground(self):\n"
+             "        pass\n")
 SNAKE_BROKEN = ("class SnakeApp:\n"
                 "    def __init__(self):\n"
                 "        raise MemoryError('out of memory')\n")
@@ -518,6 +522,53 @@ def restart_restores():
     }
 
 
+@record('switch_builtins')
+def switch_builtins():
+    reset()
+    # Both are built into this build: an app, left off, and a watch face
+    with open(os.path.join(APPS, 'calculator.mpy'), 'w') as f:
+        f.write(CALC_UP)
+    with open(os.path.join(APPS, 'chrono.py'), 'w') as f:
+        f.write(CHRONO_UP)
+    cat = run(apps.catalog(repl))
+    run(apps.enable_app(repl, cat, 'calculator'))
+    cat = run(apps.catalog(repl))
+    run(apps.enable_face(repl, cat, 'chrono'))
+
+    restarted = []
+
+    async def no_restart(repl, bootloader=False):
+        restarted.append(bootloader)
+
+    real_reset = apps.watch.reset
+    apps.watch.reset = no_restart
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cat = run(apps.catalog(repl))
+            result = run(apps.switch_to_builtins(repl, cat, yes=True))
+    finally:
+        apps.watch.reset = real_reset
+
+    entries = settings().get('apps') or []
+    report = apps.switch_report(result, settings().get('face'), gc.mem_free())
+    prompt = out.getvalue()
+    return {
+        'prompt': prompt,
+        'prompt_width': max(len(l) for l in prompt.splitlines()),
+        'report': report,
+        'report_width': max(len(l) for l in report.splitlines()),
+        'face_setting': settings().get('face'),
+        'face_module': type(wasp.system.quick_ring[0]).__module__,
+        'apps_entries': entries,
+        'calculator_on': 'CalculatorApp' in ring_classes(),
+        'calculator_file': os.path.exists(
+            os.path.join(APPS, 'calculator.mpy')),
+        'chrono_file': os.path.exists(os.path.join(APPS, 'chrono.py')),
+        'restarted': restarted,
+    }
+
+
 print('@@WAZ_JSON_BEGIN@@')
 print(json.dumps(results))
 print('@@WAZ_JSON_END@@')
@@ -723,3 +774,20 @@ def test_stale_py_removed(sim):
     assert not r['py']
     assert r['mpy']
     assert r['name'] == 'SnakeV1'
+
+
+def test_switch_moves_the_uploads_to_the_builtin_copies(sim):
+    r = scenario(sim, 'switch_builtins')
+    assert r['prompt'].startswith('Installed. These uploads are now built in:')
+    # The uploaded face is replaced by the built-in one, and saved as such
+    assert r['face_setting'] == 'apps.user.chrono.ChronoApp'
+    assert r['face_module'] == 'apps.user.chrono'
+    # The app was on, stays on, and now names the built-in module
+    assert 'apps.user.calculator.CalculatorApp' in r['apps_entries']
+    assert not any(e.startswith('apps.calculator.')
+                   for e in r['apps_entries'])
+    assert r['calculator_on']
+    # Both uploads are gone, and the watch was restarted
+    assert not r['calculator_file'] and not r['chrono_file']
+    assert r['restarted'] == [False]
+    assert r['prompt_width'] <= 80 and r['report_width'] <= 80

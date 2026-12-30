@@ -91,16 +91,53 @@ esac
 exit 0
 '''
 
+# What the real "app switch" prints when it moves the uploads, so a test can
+# check the script passes it through in place.
+SWITCH_BLOCK = (
+    'Installed. These uploads are now built in:\n'
+    '  terminal       in use as your watch face\n'
+    'Watch face   terminal (built in)\n'
+    'Deleted      terminal\n'
+    'RAM free     18 KB\n'
+)
+
 WASPTOOL_STUB = '''#!/bin/sh
-printf '%s\\n' "$*" >>"${FAKE_WASPTOOL_CALLS:?}"
+# Stands in for wasptool: it records what it is asked to do and answers the
+# switch step. FAKE_WASPTOOL_APP=0 is a wasptool without the "app"
+# commands, as the one published on PyPI is.
+args="$*"
+case " $args " in
+*" --help "*)
+    # A probe, not something the script does on the watch
+    [ "${FAKE_WASPTOOL_APP:-1}" = 1 ] || exit 2
+    exit 0
+    ;;
+esac
+printf '%s\\n' "$args" >>"${FAKE_WASPTOOL_CALLS:?}"
+if [ "$1" = app ]; then
+    printf '%b' "$FAKE_SWITCH_BLOCK"
+    exit "${FAKE_WASPTOOL_SWITCH_STATUS:-0}"
+fi
 exit ${FAKE_WASPTOOL_STATUS:-0}
+'''
+
+UV_STUB = '''#!/bin/sh
+printf '%s\\n' "$*" >>"${FAKE_UV_CALLS:?}"
+printf '%b' "$FAKE_SWITCH_BLOCK"
+exit ${FAKE_UV_STATUS:-0}
 '''
 
 
 class Rig:
-    """A scratch checkout with stand-ins for docker and wasptool."""
+    """A scratch checkout with stand-ins for docker and wasptool.
 
-    def __init__(self, tmp_path, mode='ok', env=None, root_name='checkout'):
+    uv is on the PATH only when with_uv is set: the script uses it to run
+    the wasptool in the checkout when the one on the PATH has no "app"
+    commands.
+    """
+
+    def __init__(self, tmp_path, mode='ok', env=None, root_name='checkout',
+                 with_uv=False):
         self.root = tmp_path / root_name
         (self.root / 'tools').mkdir(parents=True)
         shutil.copy(TOOLS / 'firmware.sh', self.root / 'tools' / 'firmware.sh')
@@ -128,15 +165,29 @@ class Rig:
             stub = self.bin / name
             stub.write_text(body)
             stub.chmod(0o755)
+        path = f'{self.bin}:'
+        if with_uv:
+            uvbin = tmp_path / 'uv-bin'
+            uvbin.mkdir()
+            stub = uvbin / 'uv'
+            stub.write_text(UV_STUB)
+            stub.chmod(0o755)
+            path += f'{uvbin}:'
+        # Nothing else from the environment: a real uv or wasptool on the
+        # machine running the tests must not be what these run
+        path += '/usr/bin:/bin'
 
         self.docker_calls = tmp_path / 'docker-calls'
         self.wasptool_calls = tmp_path / 'wasptool-calls'
+        self.uv_calls = tmp_path / 'uv-calls'
         self.env = {
-            'PATH': f'{self.bin}:{os.environ["PATH"]}',
+            'PATH': path,
             'FAKE_DOCKER_MODE': mode,
             'FAKE_DOCKER_CALLS': str(self.docker_calls),
             'FAKE_WASPTOOL_CALLS': str(self.wasptool_calls),
+            'FAKE_UV_CALLS': str(self.uv_calls),
             'FAKE_DOCKER_IMAGE': 'existing',
+            'FAKE_SWITCH_BLOCK': SWITCH_BLOCK,
         }
         self.env.update(env or {})
 
@@ -167,6 +218,12 @@ class Rig:
         if not self.wasptool_calls.exists():
             return []
         return self.wasptool_calls.read_text().splitlines()
+
+    @property
+    def uv(self):
+        if not self.uv_calls.exists():
+            return []
+        return self.uv_calls.read_text().splitlines()
 
     @property
     def docker_builds(self):
@@ -230,10 +287,13 @@ def test_answering_yes_installs(tmp_path):
         expected_summary(rig)
         + '\nInstall on the watch? [y/N] \n'
         + f'Installed build-pinetime/{rig.package}\n'
+        + SWITCH_BLOCK
     )
     assert result.stderr == ''
     assert rig.installed == [
-        f'ota {rig.root / "build-pinetime" / rig.package}']
+        f'ota {rig.root / "build-pinetime" / rig.package}',
+        'app switch',
+    ]
 
 
 def test_answering_no_installs_nothing(tmp_path):
@@ -270,14 +330,73 @@ def test_yes_installs_without_asking(tmp_path):
     result = rig.run('--yes')
     assert result.returncode == 0, result.stderr
     assert 'Install on the watch?' not in result.stdout
-    assert len(rig.installed) == 1
+    assert rig.installed == [
+        f'ota {rig.root / "build-pinetime" / rig.package}',
+        'app switch --yes',
+    ]
+    assert result.stdout.endswith(SWITCH_BLOCK)
+
+
+def test_build_only_never_contacts_the_watch(tmp_path):
+    rig = Rig(tmp_path)
+    result = rig.run('--build-only')
+    assert result.returncode == 0, result.stderr
+    assert rig.installed == []
+    assert 'now built in' not in result.stdout
+
+
+def test_a_switch_that_fails_says_the_step_was_not_done(tmp_path):
+    rig = Rig(tmp_path, env={'FAKE_WASPTOOL_SWITCH_STATUS': '1'})
+    result = rig.run('--yes')
+    # The install worked, so the run is not a failure
+    assert result.returncode == 0, result.stderr
+    assert f'Installed build-pinetime/{rig.package}' in result.stdout
+    assert 'The firmware is installed, but this step was not done.' \
+        in result.stderr
+    assert '  wasptool app switch --yes' in result.stderr
+    # It does not build or install again
+    assert rig.docker_runs == 1
+    assert rig.installed[-1] == 'app switch --yes'
+
+
+def test_the_switch_uses_the_checkout_when_the_path_has_no_app(tmp_path):
+    rig = Rig(tmp_path, with_uv=True,
+              env={'FAKE_WASPTOOL_APP': '0', 'FAKE_UV_STATUS': '1'})
+    result = rig.run('--yes')
+    assert result.returncode == 0, result.stderr
+    assert rig.installed == [
+        f'ota {rig.root / "build-pinetime" / rig.package}']
+    (uv_call,) = rig.uv
+    assert uv_call == (
+        f'run --frozen --project {rig.root / "tools" / "wasptool"} '
+        'wasptool app switch --yes')
+    # The retry command is the one that works here, not the one on the PATH
+    retry = next(line for line in result.stderr.splitlines()
+                 if 'wasptool app switch' in line)
+    assert shlex.split(retry.strip()) == [
+        f'UV_PROJECT_ENVIRONMENT={rig.root / "build-pinetime" / "wasptool"}',
+        'uv', 'run', '--frozen', '--project',
+        str(rig.root / 'tools' / 'wasptool'), 'wasptool', 'app', 'switch',
+        '--yes']
+
+
+def test_no_wasptool_with_the_app_commands_says_how_to_get_one(tmp_path):
+    rig = Rig(tmp_path, env={'FAKE_WASPTOOL_APP': '0'})
+    result = rig.run('--yes')
+    assert result.returncode == 0, result.stderr
+    assert f'Installed build-pinetime/{rig.package}' in result.stdout
+    retry = next(line for line in result.stderr.splitlines()
+                 if line.startswith('  uv tool install'))
+    assert shlex.split(retry.strip()) == [
+        'uv', 'tool', 'install', str(rig.root / 'tools' / 'wasptool')]
+    assert rig.uv == []
 
 
 def test_installs_the_package_from_another_directory(tmp_path):
     rig = Rig(tmp_path)
     result = rig.run('--yes', cwd=rig.elsewhere)
     assert result.returncode == 0, result.stderr
-    (package,) = rig.installed
+    (package,) = [line for line in rig.installed if line.startswith('ota ')]
     assert package.startswith('ota /')
     assert Path(package[4:]) == rig.root / 'build-pinetime' / rig.package
     assert Path(package[4:]).exists()
