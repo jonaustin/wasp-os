@@ -13,6 +13,7 @@ fixture and docker are all present (the same way test_apps_sim.py skips
 without the repository virtualenv), so CI without a build stays green.
 """
 import importlib
+import io
 import json
 import os
 import shutil
@@ -757,6 +758,88 @@ def test_workload_entry_point_is_thin():
     # Its bytecode would count against the apps it is trying to fit.
     assert 'workload_lib.main()' in _target_src('workload.py')
     assert 'def ' not in _target_src('workload.py')
+
+
+class _WorkloadHost:
+    """Run the real capacity workload under CPython against a small manager."""
+
+    def __init__(self, monkeypatch, apps, fail_return=None):
+        _LifecycleHost(monkeypatch)
+        lib = self.lib = importlib.import_module('workload_lib')
+        common = importlib.import_module('common')
+        for name, value in (('free_after_collect', lambda: 9000),
+                            ('report_free_run', lambda: None),
+                            ('reset_low_water', lambda: None),
+                            ('low_water', lambda: 0),
+                            ('now_ms', lambda: 0),
+                            ('boot_system', lambda tracer: (None, self, self.quick_ring[0]))):
+            monkeypatch.setattr(common, name, value)
+        monkeypatch.setattr(lib, 'gc', types.SimpleNamespace(
+            collect=lambda: None, mem_free=lambda: 9000))
+        self.apps, self.fail_return = apps, fail_return
+        self.homes = 0
+        self._settings = {}
+        self.launcher_ring = []
+        self.quick_ring = [type('FirstFace', (), {})()]
+        self.first_face = weakref.ref(self.quick_ring[0])
+        self.app = None
+        self.out = io.StringIO()
+        self.tracer = common.Tracer(self.out)
+
+    def register(self, spec):
+        cls = spec.rpartition('.')[2]
+        self.launcher_ring.append(type(cls, (), {'NAME': cls})())
+
+    def switch(self, app):
+        self.app = app
+        if app is self.quick_ring[0]:
+            self.homes += 1
+            if self.homes == self.fail_return:
+                raise MemoryError
+        elif type(app).__name__ == 'FacesApp':
+            self.quick_ring[0] = type('NewFace', (), {})()
+
+    def capacity(self, tmp_path):
+        pool = tmp_path / 'pool.tsv'
+        pool.write_text(''.join(
+            '%s\tapp\tfrozen\t-\tapps.user.%s.%s\n'
+            % (a, a, bench._pascal(a)) for a in self.apps))
+        self.lib.run_capacity(self.tracer, 'frozen', str(pool))
+        return profiler.parse_trace(self.out.getvalue())
+
+
+@pytest.mark.parametrize('fail_return, stage', [(1, 'cold'), (2, 'warm')])
+def test_failed_return_home_is_not_a_launch(monkeypatch, tmp_path,
+                                            fail_return, stage):
+    host = _WorkloadHost(monkeypatch, ['a', 'b'], fail_return)
+    recs = host.capacity(tmp_path)
+    assert [r['status'] for r in recs if r.get('attempt') == stage] == [
+        'failed']
+    assert bench.working_apps(recs) == []
+    s = profiler.compute_capacity(recs)['frozen']
+    assert (s['enabled'], s['usable'], s['failed']) == (1, 0, 1)
+    assert s['first_failure']['label'] == 'a'
+    assert s['not_attempted'] == 1
+
+
+@pytest.mark.parametrize('fail_return, ok', [
+    (None, ['restored', 'relaunched']), (1, []), (2, ['restored'])])
+def test_failed_return_home_after_a_restart(monkeypatch, fail_return, ok):
+    host = _WorkloadHost(monkeypatch, [], fail_return)
+    host.register('apps.user.a.AApp')
+    host.lib.run_restored(host.tracer, 'frozen', ('restored', 'relaunched'))
+    recs = profiler.parse_trace(host.out.getvalue())
+    assert [r['attempt'] for r in recs if r['status'] == 'ok'] == ok
+    assert sum(r['status'] == 'failed' for r in recs) == (len(ok) < 2)
+
+
+def test_workload_drops_a_face_that_an_app_replaces(monkeypatch, tmp_path):
+    host = _WorkloadHost(monkeypatch, ['faces', 'b'])
+    recs = host.capacity(tmp_path)
+    assert bench.working_apps(recs) == ['faces', 'b']
+    assert host.first_face() is None
+    assert host.app is host.quick_ring[0]
+    assert type(host.app).__name__ == 'NewFace'
 
 
 def test_workload_origin_rejects_inherited_module_globals():

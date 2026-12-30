@@ -117,7 +117,7 @@ def _enabled(system, cls):
 
 
 def _boot(tracer, form='frozen'):
-    """Boot to a drawn face; return ``(system, face)``."""
+    """Boot to a drawn face; return the manager."""
     import common
 
     if form == 'uploaded':
@@ -126,13 +126,15 @@ def _boot(tracer, form='frozen'):
         appregistry.software_list = ()
         appregistry.autoload_list = tuple(
             app for app in appregistry.autoload_list if app[1])
-    _wasp, system, face = common.boot_system(tracer)
-    return system, face
+    return common.boot_system(tracer)[1]
 
 
-def _launch(tracer, system, face, inst, label, form, kind, spec, mpy_bytes,
-            attempt):
-    """Launch inst from the face, record a row, return to the face."""
+def _launch(tracer, system, inst, label, form, kind, spec, mpy_bytes, attempt):
+    """Launch inst, return to the face, and only then record a row.
+
+    The heap is read while the app is open. The face is looked up each time: an
+    app such as Faces replaces it, and holding the old one would keep it alive.
+    """
     import common
 
     common.reset_low_water()
@@ -140,15 +142,15 @@ def _launch(tracer, system, face, inst, label, form, kind, spec, mpy_bytes,
     system.switch(inst)
     launch_ms = common.now_ms() - t0
     low = common.low_water()
+    free = tracer.measure()
+    system.switch(system.quick_ring[0])
     tracer.checkpoint(
         'app:{}:{}'.format(label, attempt),
-        sample_low=False, status='ok',
+        sample_low=False, status='ok', free=free,
         app=label, form=form, kind=kind, spec=spec,
         mpy_bytes=mpy_bytes, launch_ms=launch_ms, low=low,
         attempt=attempt,
     )
-    system.switch(face)
-    return launch_ms
 
 
 def _safe_emit(tracer, rec):
@@ -227,17 +229,17 @@ def _emit_limit(tracer, summaries, pool_size, total, reserve_at):
         _safe_emit(tracer, rec)
 
 
-def _leave(system, face):
+def _leave(system):
     """Return to the face, even from an app whose background() raises."""
     for _ in range(2):  # switch() gives up on the app after the first error
         try:
-            system.switch(face)
+            system.switch(system.quick_ring[0])
             return
         except Exception:  # noqa: BLE001
             pass
 
 
-def _try_app(tracer, system, face, summ, row):
+def _try_app(tracer, system, summ, row):
     """Enable one candidate and launch it twice; return the failure, if any."""
     label, kind, form, mpy_bytes, spec = row
     stage = 'register'
@@ -255,8 +257,8 @@ def _try_app(tracer, system, face, summ, row):
                     **origin)
         origin = None
         for stage in ('cold', 'warm'):
-            _launch(tracer, system, face, inst, label, form, kind, spec,
-                    mpy_bytes, stage)
+            _launch(tracer, system, inst, label, form, kind, spec, mpy_bytes,
+                    stage)
         # The Software app saves the enabled list, and the manager keeps it.
         system._settings.setdefault('apps', []).append(spec)
         summ['usable'] += 1
@@ -265,7 +267,7 @@ def _try_app(tracer, system, face, summ, row):
         exc_name = type(exc).__name__
     if exc_name == 'RuntimeError' and inst is None:
         exc_name = 'NotInRing'
-    _leave(system, face)
+    _leave(system)
     if inst in system.launcher_ring:
         system.launcher_ring.remove(inst)
     inst = None
@@ -275,7 +277,7 @@ def _try_app(tracer, system, face, summ, row):
 
 
 def run_capacity(tracer, form, pool_file):
-    system, face = _boot(tracer, form)
+    system = _boot(tracer, form)
     pool_size = 0
     with open(pool_file) as fh:
         for line in fh:
@@ -308,7 +310,7 @@ def run_capacity(tracer, form, pool_file):
                 _emit_limit(tracer, {form: summ}, pool_size, total - 1, label)
                 return
             row = (label, kind, form, None if mpy == '-' else int(mpy), spec)
-            if _try_app(tracer, system, face, summ, row) == 'MemoryError':
+            if _try_app(tracer, system, summ, row) == 'MemoryError':
                 full = True
     _safe_emit(tracer, {'kind': 'note', 'text': 'summary', 'summary': summ,
                         't_ms': 0})
@@ -316,15 +318,15 @@ def run_capacity(tracer, form, pool_file):
 
 def run_restored(tracer, form, attempts):
     """Launch every launcher app the saved settings brought back."""
-    system, face = _boot(tracer, form)
+    system = _boot(tracer, form)
     for idx in range(len(system.launcher_ring)):
         inst = system.launcher_ring[idx]
         cls = type(inst)
         for attempt in attempts:
             rec = None
             try:
-                _launch(tracer, system, face, inst, cls.NAME, form,
-                        cls.__name__, cls.__module__, None, attempt)
+                _launch(tracer, system, inst, cls.NAME, form, cls.__name__,
+                        cls.__module__, None, attempt)
             except Exception as exc:  # noqa: BLE001 - recorded as a row
                 rec = {'stage': 'app:{}:{}'.format(cls.NAME, attempt),
                        'status': 'failed', 'app': cls.NAME, 'form': form,
@@ -332,7 +334,7 @@ def run_restored(tracer, form, attempts):
                        'exception': type(exc).__name__, 'attempt': attempt,
                        't_ms': 0}
             if rec:
-                _leave(system, face)
+                _leave(system)
                 _safe_emit(tracer, rec)
                 break
 

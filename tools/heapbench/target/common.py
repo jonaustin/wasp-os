@@ -135,11 +135,13 @@ class Tracer:
         json.dump(rec, self._stream)
         self._stream.write('\n')
 
-    def checkpoint(self, name, sample_low=False, status='ok', **extra):
+    def checkpoint(self, name, sample_low=False, status='ok', free=None,
+                   **extra):
         """Record one checkpoint.
 
-        ``sample_low`` pulls the stand-in low-water mark (call :func:`reset_low_water` before
-        the phase whose dip you want). ``status`` is ``ok`` or ``unavailable``
+        ``free`` is a reading :meth:`measure` took earlier; without it the heap
+        is measured now. ``sample_low`` pulls the stand-in low-water mark (call
+        :func:`reset_low_water` before the phase whose dip you want). ``status`` is ``ok`` or ``unavailable``
         (hardware-only stage); an unavailable record carries ``free=None``.
         """
         if status == 'unavailable':
@@ -156,9 +158,8 @@ class Tracer:
             self._emit(rec)
             return rec
 
-        free = free_after_collect()
-        if PROBE_LARGEST:
-            report_free_run()
+        if free is None:
+            free = self.measure()
 
         delta = None
         if self._prev_free is not None:
@@ -177,6 +178,13 @@ class Tracer:
         rec.update(extra)
         self._emit(rec)
         return rec
+
+    def measure(self):
+        """Read the heap for the next record; return the free bytes."""
+        free = free_after_collect()
+        if PROBE_LARGEST:
+            report_free_run()
+        return free
 
     def note(self, text, **extra):
         """A non-checkpoint annotation (scope note, hypothesis, finding)."""

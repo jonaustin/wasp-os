@@ -33,8 +33,7 @@ def run(spec, cycles=3):
     cls = spec[spec.rindex('.') + 1:]
     if cls in _names(system):
         raise ValueError(cls + ' is already on: switch it off first')
-    face = system.quick_ring[0]
-    system.switch(face)
+    system.switch(system.quick_ring[0])
     tracer.checkpoint('running')
     form = 'frozen' if spec.startswith('apps.user.') else 'uploaded'
     for n in range(1, cycles + 1):
@@ -49,7 +48,7 @@ def run(spec, cycles=3):
             _show(system, cls)
             tracer.checkpoint(stage + step, form=form, sample_low=True)
             step = 'exit'
-            system.switch(face)
+            system.switch(system.quick_ring[0])
             tracer.checkpoint(stage + step, form=form)
         except Exception as exc:  # noqa: BLE001 - recorded as a row
             tracer.checkpoint(stage + step, form=form, status='failed',
@@ -57,7 +56,7 @@ def run(spec, cycles=3):
             cycles = n
         for _ in range(2):  # a failing background() is given up on once
             try:
-                system.switch(face)
+                system.switch(system.quick_ring[0])
                 break
             except Exception:  # noqa: BLE001
                 pass
