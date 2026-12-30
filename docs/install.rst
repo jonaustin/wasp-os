@@ -591,6 +591,37 @@ To build only the main OS image use ``uv run make -j `nproc` BOARD=pinetime
 micropython``, and to build the optional apps in ``apps/`` (which can be copied
 to the watch at run time) use ``uv run make apps``.
 
+.. _Building with Docker:
+
+Build and install with Docker
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Building needs the Arm toolchain and picolibc above on the machine doing the
+building. With Docker instead, ``tools/firmware.sh`` builds the same PineTime
+main OS image in a container and installs it on the watch, from the
+``wasp.toml`` in your checkout as it stands, uncommitted edits included:
+
+.. code-block:: sh
+
+    tools/firmware.sh               # build, show the summary, ask, install
+    tools/firmware.sh --build-only  # build and show the summary
+    tools/firmware.sh --yes         # build and install without asking
+
+It needs nothing but Docker and ``wasptool``, and runs from any directory;
+the submodules must be fetched first, as above. It asks for confirmation only
+when stdin is a terminal; without one it installs nothing unless ``--yes`` is
+given. The first run creates the build image, which takes a few minutes; later
+runs reuse it. The bootloader and reloader are not built.
+
+It builds a copy of the checkout, so your own files are never touched, and
+leaves the package in ``build-pinetime/`` with the full compiler output in
+``build-pinetime/build.log``. Before installing it shows the apps and faces
+``wasp.toml`` selects and how much flash is free; if the firmware does not
+fit, it says by how much and nothing is installed. A failed install leaves the
+watch in :ref:`OTA update mode<OTA update mode>` and prints the
+``wasptool ota`` command to try again; :ref:`Troubleshooting` covers the rest
+(see also :ref:`wasptool<Main OS wasptool>`).
+
 To run the simulator and its test suite (no Arm toolchain needed):
 
 .. code-block:: sh

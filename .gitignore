@@ -23,6 +23,9 @@ wasp/version.py
 # The simulator's /flash, written by the apps
 /build-sim/
 
+# The PineTime packages and build log, written by tools/firmware.sh
+/build-pinetime/
+
 # The website, written by tools/publish.py
 /build-site/
 
