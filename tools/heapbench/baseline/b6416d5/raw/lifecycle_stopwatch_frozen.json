@@ -1,0 +1,116 @@
+{"text": "heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; enable/launch/exit/disable + repeated cycles, reference inspection.", "kind": "note", "t_ms": 343138183, "label": "lifecycle"}
+mem: total=8016, current=3746, peak=3750
+stack: 2096 out of 40000
+GC: total: 41536, used: 2880, free: 38656
+ No. of 1-blocks: 57, 2-blocks: 18, max blk sz: 12, max free sz: 2348
+{"low": null, "t_ms": 343138186, "status": "ok", "label": "lifecycle", "free": 38656, "stage": "interpreter", "delta": null}
+mem: total=25723, current=14609, peak=14673
+stack: 2096 out of 40000
+GC: total: 41536, used: 12656, free: 28880
+ No. of 1-blocks: 263, 2-blocks: 64, max blk sz: 30, max free sz: 1679
+{"t_ms": 343138189, "low": null, "status": "ok", "label": "lifecycle", "free": 28880, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=42593, current=24555, peak=24715
+stack: 2096 out of 40000
+GC: total: 41536, used: 21872, free: 19664
+ No. of 1-blocks: 488, 2-blocks: 88, max blk sz: 30, max free sz: 1139
+{"low": null, "t_ms": 343138192, "status": "ok", "label": "lifecycle", "free": 19664, "stage": "manager", "delta": 9216}
+mem: total=85591, current=37309, peak=38297
+stack: 2096 out of 40000
+GC: total: 41536, used: 29536, free: 12000
+ No. of 1-blocks: 703, 2-blocks: 109, max blk sz: 30, max free sz: 708
+{"low": null, "t_ms": 343138203, "status": "ok", "label": "lifecycle", "free": 12000, "stage": "registered_defaults", "delta": 7664}
+mem: total=93520, current=39751, peak=40751
+stack: 2096 out of 40000
+GC: total: 41536, used: 30000, free: 11536
+ No. of 1-blocks: 700, 2-blocks: 106, max blk sz: 30, max free sz: 588
+{"low": null, "t_ms": 343138205, "status": "ok", "label": "lifecycle", "free": 11536, "stage": "restored_settings", "delta": 464}
+mem: total=109946, current=53373, peak=53625
+stack: 2096 out of 40000
+GC: total: 41536, used: 30032, free: 11504
+ No. of 1-blocks: 702, 2-blocks: 106, max blk sz: 30, max free sz: 588
+{"low": 16, "t_ms": 343138235, "status": "ok", "label": "lifecycle", "free": 11504, "stage": "first_face_draw", "delta": 32}
+mem: total=110823, current=54118, peak=54118
+stack: 2208 out of 40000
+GC: total: 41536, used: 30288, free: 11248
+ No. of 1-blocks: 698, 2-blocks: 104, max blk sz: 30, max free sz: 588
+{"t_ms": 343138236, "stage": "lifecycle:warmup:first:enable", "delta": 256, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "warmup", "free": 11248, "module": "lifecycle_lib"}
+mem: total=111349, current=54444, peak=54444
+stack: 2208 out of 40000
+GC: total: 41536, used: 30288, free: 11248
+ No. of 1-blocks: 698, 2-blocks: 104, max blk sz: 30, max free sz: 588
+{"app": "warmup", "stage": "lifecycle:warmup:first:launch", "delta": 0, "label": "lifecycle", "form": "control", "attempt": "first", "t_ms": 343138239, "low": null, "status": "ok", "free": 11248}
+mem: total=128033, current=68188, peak=68388
+stack: 2208 out of 40000
+GC: total: 41536, used: 30272, free: 11264
+ No. of 1-blocks: 698, 2-blocks: 105, max blk sz: 30, max free sz: 588
+{"app": "warmup", "stage": "lifecycle:warmup:first:exit", "delta": -16, "label": "lifecycle", "attempt": "first", "form": "control", "t_ms": 343138269, "low": null, "status": "ok", "free": 11264}
+{"text": "references after warmup:first (control)", "t_ms": 343138270, "kind": "note", "alarms_total": 2, "module": "lifecycle_lib", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": true, "apps_attr": null, "in_ring": false, "form": "control", "phase": "warmup:first"}
+mem: total=129930, current=69117, peak=69202
+stack: 2208 out of 40000
+GC: total: 41536, used: 30288, free: 11248
+ No. of 1-blocks: 698, 2-blocks: 104, max blk sz: 30, max free sz: 588
+{"t_ms": 343138271, "stage": "lifecycle:warmup:first:disable", "delta": 16, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "warmup", "free": 11248, "removed": true}
+mem: total=134413, current=70408, peak=71103
+stack: 2208 out of 40000
+GC: total: 41536, used: 30912, free: 10624
+ No. of 1-blocks: 716, 2-blocks: 105, max blk sz: 30, max free sz: 588
+{"t_ms": 343138271, "stage": "lifecycle:stopwatch:first:enable", "delta": 624, "form": "frozen", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10624, "module": "apps.user.stopwatch"}
+mem: total=149792, current=83447, peak=83650
+stack: 2208 out of 40000
+GC: total: 41536, used: 30912, free: 10624
+ No. of 1-blocks: 716, 2-blocks: 105, max blk sz: 30, max free sz: 307
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:first:launch", "delta": 0, "label": "lifecycle", "form": "frozen", "attempt": "first", "t_ms": 343138299, "low": 0, "status": "ok", "free": 10624}
+mem: total=166607, current=97322, peak=97519
+stack: 2208 out of 40000
+GC: total: 41536, used: 30880, free: 10656
+ No. of 1-blocks: 716, 2-blocks: 107, max blk sz: 30, max free sz: 551
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:first:exit", "delta": -32, "label": "lifecycle", "attempt": "first", "form": "frozen", "t_ms": 343138329, "low": null, "status": "ok", "free": 10656}
+{"text": "references after stopwatch:first (frozen)", "t_ms": 343138329, "kind": "note", "alarms_total": 2, "module": "apps.user.stopwatch", "apps_user_attr": true, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": false, "in_ring": false, "form": "frozen", "phase": "stopwatch:first"}
+mem: total=168555, current=98302, peak=98384
+stack: 2208 out of 40000
+GC: total: 41536, used: 30784, free: 10752
+ No. of 1-blocks: 712, 2-blocks: 103, max blk sz: 30, max free sz: 588
+{"t_ms": 343138330, "stage": "lifecycle:stopwatch:first:disable", "delta": -96, "form": "frozen", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10752, "removed": true}
+mem: total=173086, current=99641, peak=100335
+stack: 2208 out of 40000
+GC: total: 41536, used: 30944, free: 10592
+ No. of 1-blocks: 718, 2-blocks: 105, max blk sz: 30, max free sz: 588
+{"t_ms": 343138330, "stage": "lifecycle:stopwatch:cycle2:enable", "delta": 160, "form": "frozen", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10592, "module": "apps.user.stopwatch"}
+mem: total=188466, current=112681, peak=112883
+stack: 2208 out of 40000
+GC: total: 41536, used: 30944, free: 10592
+ No. of 1-blocks: 718, 2-blocks: 105, max blk sz: 30, max free sz: 305
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:cycle2:launch", "delta": 0, "label": "lifecycle", "form": "frozen", "attempt": "cycle2", "t_ms": 343138358, "low": 0, "status": "ok", "free": 10592}
+mem: total=205386, current=126573, peak=126769
+stack: 2208 out of 40000
+GC: total: 41536, used: 30912, free: 10624
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 548
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:cycle2:exit", "delta": -32, "label": "lifecycle", "attempt": "cycle2", "form": "frozen", "t_ms": 343138389, "low": null, "status": "ok", "free": 10624}
+{"text": "references after stopwatch:cycle2 (frozen)", "t_ms": 343138389, "kind": "note", "alarms_total": 2, "module": "apps.user.stopwatch", "apps_user_attr": true, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": false, "in_ring": false, "form": "frozen", "phase": "stopwatch:cycle2"}
+mem: total=207345, current=127580, peak=127661
+stack: 2208 out of 40000
+GC: total: 41536, used: 30816, free: 10720
+ No. of 1-blocks: 714, 2-blocks: 103, max blk sz: 30, max free sz: 588
+{"t_ms": 343138390, "stage": "lifecycle:stopwatch:cycle2:disable", "delta": -96, "form": "frozen", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10720, "removed": true}
+mem: total=211876, current=128919, peak=129613
+stack: 2208 out of 40000
+GC: total: 41536, used: 30944, free: 10592
+ No. of 1-blocks: 718, 2-blocks: 105, max blk sz: 30, max free sz: 588
+{"t_ms": 343138390, "stage": "lifecycle:stopwatch:cycle3:enable", "delta": 128, "form": "frozen", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10592, "module": "apps.user.stopwatch"}
+mem: total=227360, current=141975, peak=142177
+stack: 2208 out of 40000
+GC: total: 41536, used: 30944, free: 10592
+ No. of 1-blocks: 718, 2-blocks: 105, max blk sz: 30, max free sz: 305
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:cycle3:launch", "delta": 0, "label": "lifecycle", "form": "frozen", "attempt": "cycle3", "t_ms": 343138418, "low": 16, "status": "ok", "free": 10592}
+mem: total=244280, current=155867, peak=156063
+stack: 2208 out of 40000
+GC: total: 41536, used: 30912, free: 10624
+ No. of 1-blocks: 718, 2-blocks: 107, max blk sz: 30, max free sz: 548
+{"app": "stopwatch", "stage": "lifecycle:stopwatch:cycle3:exit", "delta": -32, "label": "lifecycle", "attempt": "cycle3", "form": "frozen", "t_ms": 343138449, "low": null, "status": "ok", "free": 10624}
+{"text": "references after stopwatch:cycle3 (frozen)", "t_ms": 343138449, "kind": "note", "alarms_total": 2, "module": "apps.user.stopwatch", "apps_user_attr": true, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": false, "apps_attr": false, "in_ring": false, "form": "frozen", "phase": "stopwatch:cycle3"}
+mem: total=246239, current=156874, peak=156955
+stack: 2208 out of 40000
+GC: total: 41536, used: 30816, free: 10720
+ No. of 1-blocks: 714, 2-blocks: 103, max blk sz: 30, max free sz: 588
+{"t_ms": 343138449, "stage": "lifecycle:stopwatch:cycle3:disable", "delta": -96, "form": "frozen", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "app": "stopwatch", "free": 10720, "removed": true}
+{"cycles_completed": 3, "form": "frozen", "text": "retention proxy stopwatch frozen: free before enable 11600 B, after 3 of 3 cycles 11088 B; retained 512 B (heap did not return; inspect the references above)", "label": "lifecycle", "free_after": 11088, "free_before": 11600, "t_ms": 343138450, "retention_proxy": true, "app": "stopwatch", "kind": "note"}

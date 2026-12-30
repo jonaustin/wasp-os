@@ -1,0 +1,87 @@
+mem: total=6009, current=2575, peak=2575
+stack: 2688 out of 40000
+GC: total: 41536, used: 2272, free: 39264
+ No. of 1-blocks: 42, 2-blocks: 14, max blk sz: 12, max free sz: 2422
+{"low": null, "t_ms": 343232685, "status": "ok", "label": "workload:capacity", "free": 39264, "stage": "interpreter", "delta": null}
+mem: total=23716, current=13438, peak=13502
+stack: 2688 out of 40000
+GC: total: 41536, used: 12048, free: 29488
+ No. of 1-blocks: 248, 2-blocks: 60, max blk sz: 30, max free sz: 1717
+{"t_ms": 343232688, "low": null, "status": "ok", "label": "workload:capacity", "free": 29488, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40591, current=23389, peak=23549
+stack: 2688 out of 40000
+GC: total: 41536, used: 21264, free: 20272
+ No. of 1-blocks: 473, 2-blocks: 84, max blk sz: 30, max free sz: 1177
+{"low": null, "t_ms": 343232691, "status": "ok", "label": "workload:capacity", "free": 20272, "stage": "manager", "delta": 9216}
+mem: total=83589, current=36143, peak=37131
+stack: 2688 out of 40000
+GC: total: 41536, used: 28928, free: 12608
+ No. of 1-blocks: 688, 2-blocks: 105, max blk sz: 30, max free sz: 746
+{"low": null, "t_ms": 343232701, "status": "ok", "label": "workload:capacity", "free": 12608, "stage": "registered_defaults", "delta": 7664}
+mem: total=91518, current=38585, peak=39585
+stack: 2688 out of 40000
+GC: total: 41536, used: 29392, free: 12144
+ No. of 1-blocks: 685, 2-blocks: 102, max blk sz: 30, max free sz: 626
+{"low": null, "t_ms": 343232704, "status": "ok", "label": "workload:capacity", "free": 12144, "stage": "restored_settings", "delta": 464}
+mem: total=107944, current=52207, peak=52459
+stack: 2688 out of 40000
+GC: total: 41536, used: 29424, free: 12112
+ No. of 1-blocks: 687, 2-blocks: 102, max blk sz: 30, max free sz: 626
+{"low": 0, "t_ms": 343232734, "status": "ok", "label": "workload:capacity", "free": 12112, "stage": "first_face_draw", "delta": 32}
+{"via": "__globals__", "form": "frozen", "text": "origin", "label": "workload:capacity", "class_module": "apps.user.terminal", "mpy_bytes": null, "t_ms": 343232737, "file": "apps/user/terminal.py", "app": "terminal", "kind": "note"}
+mem: total=196216, current=133851, peak=134139
+stack: 2176 out of 40000
+GC: total: 41536, used: 30992, free: 10544
+ No. of 1-blocks: 710, 2-blocks: 114, max blk sz: 30, max free sz: 410
+{"spec": "apps.user.terminal.TerminalApp", "status": "ok", "t_ms": 343232853, "kind": "face", "mpy_bytes": null, "delta": 1568, "label": "workload:capacity", "low": 0, "free": 10544, "app": "terminal", "launch_ms": 84, "attempt": "cold", "form": "frozen", "stage": "app:terminal:cold"}
+mem: total=295196, current=226315, peak=226619
+stack: 2176 out of 40000
+GC: total: 41536, used: 31024, free: 10512
+ No. of 1-blocks: 710, 2-blocks: 115, max blk sz: 30, max free sz: 330
+{"spec": "apps.user.terminal.TerminalApp", "status": "ok", "t_ms": 343232969, "kind": "face", "mpy_bytes": null, "delta": 32, "label": "workload:capacity", "low": 0, "free": 10512, "app": "terminal", "launch_ms": 85, "attempt": "warm", "form": "frozen", "stage": "app:terminal:warm"}
+{"via": "__globals__", "form": "frozen", "text": "origin", "label": "workload:capacity", "class_module": "apps.user.game_of_life", "mpy_bytes": null, "t_ms": 343232970, "file": "apps/user/game_of_life.py", "app": "game_of_life", "kind": "note"}
+mem: total=353276, current=277391, peak=277499
+stack: 2176 out of 40000
+GC: total: 41536, used: 32736, free: 8800
+ No. of 1-blocks: 728, 2-blocks: 115, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.game_of_life.GameOfLifeApp", "status": "ok", "t_ms": 343233022, "kind": "app", "mpy_bytes": null, "delta": 1712, "label": "workload:capacity", "low": 320, "free": 8800, "app": "game_of_life", "launch_ms": 20, "attempt": "cold", "form": "frozen", "stage": "app:game_of_life:cold"}
+mem: total=404766, current=325273, peak=325381
+stack: 2176 out of 40000
+GC: total: 41536, used: 32736, free: 8800
+ No. of 1-blocks: 728, 2-blocks: 115, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.game_of_life.GameOfLifeApp", "status": "ok", "t_ms": 343233074, "kind": "app", "mpy_bytes": null, "delta": 0, "label": "workload:capacity", "low": 2576, "free": 8800, "app": "game_of_life", "launch_ms": 20, "attempt": "warm", "form": "frozen", "stage": "app:game_of_life:warm"}
+{"via": "__globals__", "form": "frozen", "text": "origin", "label": "workload:capacity", "class_module": "apps.user.hello", "mpy_bytes": null, "t_ms": 343233075, "file": "apps/user/hello.py", "app": "hello", "kind": "note"}
+mem: total=440319, current=352042, peak=352258
+stack: 2176 out of 40000
+GC: total: 41536, used: 33088, free: 8448
+ No. of 1-blocks: 739, 2-blocks: 118, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.hello.HelloApp", "status": "ok", "t_ms": 343233127, "kind": "app", "mpy_bytes": null, "delta": 352, "label": "workload:capacity", "low": 16, "free": 8448, "app": "hello", "launch_ms": 21, "attempt": "cold", "form": "frozen", "stage": "app:hello:cold"}
+mem: total=471374, current=377445, peak=377661
+stack: 2176 out of 40000
+GC: total: 41536, used: 33088, free: 8448
+ No. of 1-blocks: 739, 2-blocks: 118, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.hello.HelloApp", "status": "ok", "t_ms": 343233180, "kind": "app", "mpy_bytes": null, "delta": 0, "label": "workload:capacity", "low": 16, "free": 8448, "app": "hello", "launch_ms": 21, "attempt": "warm", "form": "frozen", "stage": "app:hello:warm"}
+{"via": "__globals__", "form": "frozen", "text": "origin", "label": "workload:capacity", "class_module": "apps.user.read_me", "mpy_bytes": null, "t_ms": 343233181, "file": "apps/user/read_me.py", "app": "read_me", "kind": "note"}
+mem: total=524294, current=418973, peak=419189
+stack: 2176 out of 40000
+GC: total: 41536, used: 33344, free: 8192
+ No. of 1-blocks: 744, 2-blocks: 121, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.read_me.ReadMeApp", "status": "ok", "t_ms": 343233247, "kind": "app", "mpy_bytes": null, "delta": 256, "label": "workload:capacity", "low": 0, "free": 8192, "app": "read_me", "launch_ms": 35, "attempt": "cold", "form": "frozen", "stage": "app:read_me:cold"}
+mem: total=572871, current=459202, peak=459418
+stack: 2176 out of 40000
+GC: total: 41536, used: 33376, free: 8160
+ No. of 1-blocks: 744, 2-blocks: 122, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.read_me.ReadMeApp", "status": "ok", "t_ms": 343233313, "kind": "app", "mpy_bytes": null, "delta": 32, "label": "workload:capacity", "low": 0, "free": 8160, "app": "read_me", "launch_ms": 36, "attempt": "warm", "form": "frozen", "stage": "app:read_me:warm"}
+{"t_ms": 0, "stage": "app:week_clock:already-enabled", "app": "week_clock", "form": "frozen", "spec": "apps.user.week_clock.WeekClockApp", "status": "already-enabled"}
+{"via": "__globals__", "form": "frozen", "text": "origin", "label": "workload:capacity", "class_module": "apps.user.flashlight", "mpy_bytes": null, "t_ms": 343233314, "file": "apps/user/flashlight.py", "app": "flashlight", "kind": "note"}
+mem: total=595667, current=475158, peak=475534
+stack: 2176 out of 40000
+GC: total: 41536, used: 33968, free: 7568
+ No. of 1-blocks: 753, 2-blocks: 121, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.flashlight.FlashlightApp", "status": "ok", "t_ms": 343233356, "kind": "app", "mpy_bytes": null, "delta": 592, "label": "workload:capacity", "low": 6624, "free": 7568, "app": "flashlight", "launch_ms": 10, "attempt": "cold", "form": "frozen", "stage": "app:flashlight:cold"}
+mem: total=613191, current=489182, peak=489270
+stack: 2176 out of 40000
+GC: total: 41536, used: 33968, free: 7568
+ No. of 1-blocks: 753, 2-blocks: 121, max blk sz: 32, max free sz: 330
+{"spec": "apps.user.flashlight.FlashlightApp", "status": "ok", "t_ms": 343233397, "kind": "app", "mpy_bytes": null, "delta": 0, "label": "workload:capacity", "low": 144, "free": 7568, "app": "flashlight", "launch_ms": 10, "attempt": "warm", "form": "frozen", "stage": "app:flashlight:warm"}
+{"text": "summary", "kind": "note", "summary": {"failed": 0, "first_failure": null, "set": "frozen", "enabled": 5, "usable": 5}, "t_ms": 0}
