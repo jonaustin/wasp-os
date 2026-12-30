@@ -664,15 +664,21 @@ def test_lifecycle_entry_point_is_thin():
     assert 'def main' not in entry
 
 
+def test_workload_entry_point_is_thin():
+    # Its bytecode would count against the apps it is trying to fit.
+    assert 'workload_lib.main()' in _target_src('workload.py')
+    assert 'def ' not in _target_src('workload.py')
+
+
 def test_workload_origin_rejects_inherited_module_globals():
-    src = _target_src('workload.py')
+    src = _target_src('workload_lib.py')
     # _origin only accepts a method whose globals belong to the class's own
     # module, so an inherited method cannot misreport the origin file.
     assert "glb.get('__name__') != mod_name" in src
 
 
 def test_workload_reboot_emits_failure_rows_not_just_notes():
-    src = _target_src('workload.py')
+    src = _target_src('workload_lib.py')
     # The reboot run records a failed launch as a checkpoint row (status
     # 'failed' + exception) and reports the failed names, so a silently
     # skipped launch is not a success.
@@ -745,6 +751,25 @@ def _assert_lifecycle_evidence(records):
     assert proxy['cycles_completed'] == 3
     assert 'retained %d B (' % (proxy['free_before'] - proxy['free_after']) \
         in proxy['text']
+
+
+def test_baseline_measures_every_app_and_fits_the_startup_heap():
+    for base in (HEAPBENCH / 'baseline').iterdir():
+        costs = profiler.parse_trace((base / 'load-costs.jsonl').read_text())
+        assert {(c['app'], c['form']) for c in costs} == {
+            (c['name'], form) for c in bench.enumerate_candidates()
+            for form in ('frozen', 'uploaded')}
+        assert all(c['status'] == 'ok' and not c['launch_exception']
+                   for c in costs)
+        # The workload must start with the room a plain boot leaves, or it
+        # measures its own footprint.
+        room = json.loads((base / 'summary.json').read_text())
+        for form in ('frozen', 'uploaded'):
+            rows = profiler.parse_trace(
+                (base / 'raw' / ('capacity_%s.json' % form)).read_text())
+            free, = [r['free'] for r in rows
+                     if r.get('stage') == 'first_face_draw']
+            assert room['after_startup']['free'] - free < 1024
 
 
 def test_baseline_lifecycle_cycles_complete_and_release():

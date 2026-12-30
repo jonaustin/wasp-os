@@ -239,6 +239,10 @@ def gen_fixture(candidates, fillers):
                                                   'configure_wasp_apps.py'),
                     'wasp.toml'], cwd=FIXTURE, check=True)
 
+    # The Haiku app will not load without its poems.
+    with open(os.path.join(FIXTURE, 'haiku.txt'), 'w') as fh:
+        fh.write('first line\nsecond line\nthird line\n\n')
+
     # version.py (the Makefile writes it; the About app reads it).
     rev = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO,
                          capture_output=True, text=True).stdout.strip()
@@ -504,8 +508,6 @@ def main(argv=None):
             pkg = 'apps.user.' if form == 'frozen' else 'apps.'
             spec = '%s%s.%s' % (pkg, name, _pascal(name))
             mpy = mpy_sizes.get(name) if form == 'uploaded' else None
-            # A separate tiny script, not a workload.py mode: workload.py's own
-            # ~7 KB of bytecode would depress the baseline this table quotes.
             proc = _run_target(out, 'loadcost.py',
                                [name, form, spec,
                                 '-' if mpy is None else str(mpy)])
@@ -633,7 +635,7 @@ def _render_memory(boot, recs):
     for name in sorted({app for app, _ in by}, key=cost):
         lines.append(name.ljust(22) + '%10s%10s%12s%10s' % (
             cells(by.get((name, 'frozen'))) + cells(by.get((name, 'uploaded')))))
-    lines.append('On: kept while enabled. Open: held while on screen, On included.')
+    lines.append('Each app alone. On: kept while enabled. Open: held on screen, with On.')
     return '\n'.join(lines)
 
 
@@ -746,10 +748,7 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         'missing_boot_stages': missing,
         'scope': ('32-bit unix MicroPython under hardware stand-ins; driver/'
                   'graphics stages unavailable or simulated, not measured. '
-                  'Launch ms is Rosetta/Docker-relative. The capacity and '
-                  'reboot workload scripts carry their own bytecode on the '
-                  'heap, so their free bytes at boot are lower than the boot '
-                  'trace; only within-workload deltas and comparisons apply.'),
+                  'Launch ms is Rosetta/Docker-relative.'),
     }
     _write_json(os.path.join(out_dir, 'summary.json'), summary)
 

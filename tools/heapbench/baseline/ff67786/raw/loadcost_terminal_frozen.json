@@ -1,7 +1,0 @@
-{"t_ms": 337773710, "stage": "interpreter", "free": 38096, "low": null, "status": "ok", "delta": null, "label": "loadcost:frozen", "largest": 29760}
-{"largest": 25856, "stage": "graphics_fonts", "delta": 10000, "label": "loadcost:frozen", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 337773714, "low": null, "status": "ok", "free": 28096}
-{"t_ms": 337773718, "stage": "manager", "free": 18880, "low": null, "status": "ok", "delta": 9216, "label": "loadcost:frozen", "largest": 17072}
-{"t_ms": 337773730, "stage": "registered_defaults", "free": 11168, "low": null, "status": "ok", "delta": 7712, "label": "loadcost:frozen", "largest": 10576}
-{"t_ms": 337773734, "stage": "restored_settings", "free": 9952, "low": null, "status": "ok", "delta": 1216, "label": "loadcost:frozen", "largest": 8592}
-{"t_ms": 337773764, "stage": "first_face_draw", "free": 9920, "low": 16, "status": "ok", "delta": 32, "label": "loadcost:frozen", "largest": 8048}
-{"spec": "apps.user.terminal.TerminalApp", "stage": "loadcost:frozen", "status": "ok", "form": "frozen", "app": "terminal", "launch_exception": null, "origin_via": "__globals__", "mpy_bytes": null, "free_before": 10112, "free_after_launch": 9024, "origin_file": "apps/user/terminal.py", "delta_register": 624, "free_after_register": 9488, "t_ms": 0, "label": "loadcost:frozen", "delta_launch": 1088}

@@ -6,22 +6,15 @@ fixture flash root::
 
     micropython -X heapsize=<n> loadcost.py <label> <form> <spec> <mpy_bytes|->
 
-Deliberately a *separate, tiny* script rather than a ``workload.py`` mode.
-A script runs as source, so its own compiled bytecode sits on the heap it is
-measuring: ``workload.py`` is ~21 KB of source (~7 KB of bytecode) and depresses
-the post-boot baseline by that much -- first_face_draw lands near 4.3 KB free
-with the largest contiguous run around 1.5 KB, versus ~11 KB free from the
-minimal ``trace_boot.py``. Under that depressed, fragmented baseline a large
-uploaded ``.mpy`` (Pixel Clock, 2407 B) cannot find a contiguous block and
-reports a misleading MemoryError. This script's footprint is ~1 KB, so the
-post-boot baseline matches ``trace_boot.py`` and the load-cost deltas are
-representative of the watch's "roughly 20 KB free after boot" framing.
+Each app is measured with no other user app loaded: startup would otherwise
+leave some apps' modules on the heap (``register()`` evicts a module from
+``sys.modules`` but not from its parent package), and reloading one of those
+hides part of its cost. The figure therefore includes any module the app
+imports that wasp-os itself has not.
 
-For each app/form it records the retained delta (``free_before - free_after``;
-positive = more retained) after ``register`` (the application becomes resident:
-objects alone for frozen, objects + the heap-copied bytecode for an uploaded
-``.mpy``) and after the first ``foreground()`` (adds transient display
-buffers), plus the module ``__file__`` as origin evidence.
+Records the retained delta (``free_before - free_after``; positive = more
+retained) after ``register`` and after the first ``foreground()``, plus the
+module ``__file__`` as origin evidence.
 """
 
 import gc
@@ -70,7 +63,15 @@ def main():
            else int(sys.argv[4]))
 
     tracer = common.Tracer(label='loadcost:' + form)
-    _wasp, system, face = common.boot_system(tracer)
+    from standins import watch as _watch
+    from standins import machine as _machine
+    sys.modules['watch'] = _watch
+    sys.modules['machine'] = _machine
+    import appregistry
+    appregistry.autoload_list = ()
+    import wasp
+    system = wasp.system
+    system.register_defaults()
 
     gc.collect()
     free_before = gc.mem_free()

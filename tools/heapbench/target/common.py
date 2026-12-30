@@ -260,6 +260,7 @@ def boot_system(tracer, with_drivers_stage=False):
     from standins import machine as _machine
     sys.modules['watch'] = _watch
     sys.modules['machine'] = _machine
+    sys.modules['os'] = _watch.os  # About reads uname() and /flash
 
     tracer.checkpoint(
         'graphics_fonts',

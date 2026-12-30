@@ -36,7 +36,7 @@ import draw565
 class _Uname:
     system = 'linux'
     node = 'heapbench'
-    release = '0.0.0'
+    release = 'heapbench'
     version = 'heapbench'
     machine = 'linux'
 
@@ -47,6 +47,10 @@ class _Os:
 
     def uname(self):
         return _Uname()
+
+    def statvfs(self, path):
+        # The fixture flash is the cwd; there is no /flash mount.
+        return _os.statvfs('.' if path == '/flash' else path)
 
 
 os = _Os()

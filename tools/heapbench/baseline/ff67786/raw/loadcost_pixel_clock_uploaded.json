@@ -1,7 +1,0 @@
-{"t_ms": 337775122, "stage": "interpreter", "free": 37776, "low": null, "status": "ok", "delta": null, "label": "loadcost:uploaded", "largest": 29440}
-{"largest": 25696, "stage": "graphics_fonts", "delta": 9840, "label": "loadcost:uploaded", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 337775126, "low": null, "status": "ok", "free": 27936}
-{"t_ms": 337775130, "stage": "manager", "free": 18848, "low": null, "status": "ok", "delta": 9088, "label": "loadcost:uploaded", "largest": 17040}
-{"t_ms": 337775140, "stage": "registered_defaults", "free": 11136, "low": null, "status": "ok", "delta": 7712, "label": "loadcost:uploaded", "largest": 10543}
-{"t_ms": 337775144, "stage": "restored_settings", "free": 9920, "low": null, "status": "ok", "delta": 1216, "label": "loadcost:uploaded", "largest": 8560}
-{"t_ms": 337775175, "stage": "first_face_draw", "free": 9888, "low": 16, "status": "ok", "delta": 32, "label": "loadcost:uploaded", "largest": 8016}
-{"spec": "apps.pixel_clock.PixelClockApp", "stage": "loadcost:uploaded", "status": "ok", "form": "uploaded", "app": "pixel_clock", "launch_exception": null, "origin_via": "__globals__", "mpy_bytes": 2407, "free_before": 10080, "free_after_launch": 7136, "origin_file": "apps/pixel_clock.mpy", "delta_register": 2736, "free_after_register": 7344, "t_ms": 0, "label": "loadcost:uploaded", "delta_launch": 2944}
