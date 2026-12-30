@@ -101,7 +101,7 @@ leaves 20672 B free after the manager loads and 11280 B after the checked-in
 
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
-| Terminal    | 624 B  | 1776 B          | 1716 B      |
+| Terminal    | 624 B  | 1648 B          | 1716 B      |
 | Calculator  | 464 B  | 1904 B          | 1746 B      |
 | Pixel Clock | 768 B  | 2736 B          | 2407 B      |
 
@@ -109,7 +109,7 @@ A frozen application's bytecode lives in the image, not on the heap
 (``do_execute_proto_fun``, ``micropython/py/builtinimport.c``), so its cost is
 the objects it constructs. An uploaded ``.mpy``'s bytecode is copied onto the
 heap (``m_new``, ``micropython/py/persistentcode.c``), so each uploaded row
-exceeds its frozen row by roughly the ``.mpy`` size; the watch, having no
+exceeds its frozen row by most of the ``.mpy`` size; the watch, having no
 read-only-mapped flash, always takes that path.
 
 Each row is *retained* bytes, not peak: free bytes before the load minus free

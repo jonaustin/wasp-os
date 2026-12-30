@@ -110,9 +110,9 @@ def _remove_from_ring(system, inst):
 def inspect(system, inst, mod_name, form, phase):
     """Record what still references ``inst``/its module after a disable.
 
-    Returns a findings dict; the caller emits it as a note and measures
-    ``free_after_collect`` after dropping its own reference, so the free-heap
-    proxy reflects OS retention rather than the trace's bookkeeping. Known
+    Returns a findings dict, which the caller emits and drops before it
+    measures the heap; the ``disable`` checkpoint that follows carries the
+    post-release free bytes. Known
     facts (ring, sys.modules, parent attribute, callback holder) are reported
     as found; the free-heap proxy is the measurable signal behind the
     "callbacks or retention keep it alive" hypothesis. Callbacks are inspected
@@ -155,6 +155,21 @@ def inspect(system, inst, mod_name, form, phase):
         findings['apps_attr'] = None
         findings['apps_user_attr'] = None
     return findings
+
+
+def proxy_text(label, form, before, after, completed, cycles):
+    """One-line retention verdict; ``retained`` is signed (before - after)."""
+    retained = before - after
+    if abs(retained) < 64:
+        verdict = 'nothing retained'
+    elif retained > 0:
+        verdict = 'heap did not return; inspect the references above'
+    else:
+        verdict = 'more free than before'
+    return (
+        'retention proxy {} {}: free before enable {} B, after {} of {} '
+        'cycles {} B; retained {} B ({})'.format(
+            label, form, before, completed, cycles, after, retained, verdict))
 
 
 def run_cycle(tracer, system, face, entry, form, spec, cycles):
@@ -266,25 +281,19 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
 
         # disable: remove from the ring exactly as the Software app does
         removed = _remove_from_ring(system, inst)
-        findings = inspect(system, inst, mod_name, form,
-                           '{}:{}'.format(label, attempt))
-        # Drop every trace reference to the instance, then read the post-
-        # release heap from the disable checkpoint itself. The checkpoint's
-        # call frame overwrites the stale VM stack slot that ``inspect``'s
-        # ``inst`` parameter left behind, so the checkpoint sees the heap once
-        # the trace's last reference is truly gone; a probe taken here instead
-        # would still see the instance pinned by that stale slot and under-
-        # report free heap (the earlier baseline showed free_after_collect
-        # ~1.2 KB below the disable row's own free for the same cycle).
+        # Emitted at once and never bound to a name, so the findings dict is
+        # not on the heap the disable checkpoint measures.
+        tracer.note(**inspect(system, inst, mod_name, form,
+                              '{}:{}'.format(label, attempt)))
+        # Drop the trace's last reference before measuring. Read free only
+        # through the checkpoint: a probe in this frame can still see the
+        # instance through a stale VM stack slot left by the calls above.
         inst = None
-        gc.collect()
-        rec = tracer.checkpoint(
+        tracer.checkpoint(
             'lifecycle:{}:{}:disable'.format(label, attempt),
             sample_low=False, status='ok' if removed else 'failed',
             app=label, form=form, attempt=attempt, removed=removed,
         )
-        findings['free_after_collect'] = rec['free']
-        tracer.note(**findings)
         completed = n
 
     # Retention proxy: emitted after the last cycle and after a failed cycle
@@ -292,20 +301,8 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
     # A failed cycle may still hold the instance, so drop it before measuring.
     inst = None
     post = common.free_after_collect()
-    # ``retained`` is the signed heap that did not come back (pre-enable free
-    # minus post-cycle free); ``verdict`` names it. Eight arguments for eight
-    # placeholders: the earlier version passed eight values into seven slots,
-    # so the verdict was dropped and the free-after figure printed where the
-    # retained delta belonged, misreporting retained bytes in the evidence.
-    retained = pre_enable - post
-    verdict = ('nothing retained' if abs(retained) < 64
-               else 'heap did not return; inspect the references above')
     tracer.note(
-        'retention proxy {} {}: free before enable {} after {} of {} cycles; '
-        'retained {} B ({}); free after {} B'.format(
-            label, form, pre_enable, completed, cycles,
-            retained, verdict, post,
-        ),
+        proxy_text(label, form, pre_enable, post, completed, cycles),
         app=label, form=form, retention_proxy=True,
         free_before=pre_enable, free_after=post, cycles_completed=completed,
     )
@@ -428,14 +425,6 @@ def shared_import_check(tracer, system, face, entries):
 def main():
     common.setup_path()
     common.parse_flags()
-    # The largest-free-run probe is off for this trace on purpose. Its binary
-    # search allocates and frees blocks that MicroPython's GC does not
-    # coalesce, fragmenting the heap between cycles; an uploaded app's next-
-    # cycle re-import then fails with MemoryError -- a measurement artifact
-    # that would hide the very repeated cycles this trace exists to measure.
-    # Fragmentation is the boot trace's and the capacity workload's subject;
-    # the lifecycle rows report n/a Largest B instead.
-    common.PROBE_LARGEST = False
     tracer = common.Tracer(label='lifecycle')
     tracer.note(
         'heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; '

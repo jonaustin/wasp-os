@@ -7,16 +7,18 @@ run), incomplete-trace handling, capacity failure counting, probe-overhead
 bounding and the two 80-column views, plus bench._infer_limit's pool-gap
 backstop and a static scan proving a normal build never references heapbench.
 
-The one integration test runs the real 32-bit unix MicroPython under the
-hardware stand-ins; it is skipped unless the target build, the generated
+The integration tests run the real 32-bit unix MicroPython under the
+hardware stand-ins; they are skipped unless the target build, the generated
 fixture and docker are all present (the same way test_apps_sim.py skips
 without the repository virtualenv), so CI without a build stays green.
 """
+import importlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import pytest
@@ -576,34 +578,86 @@ def test_lifecycle_and_bench_run_fresh_process_per_case():
     assert 'lifecycle_%s_%s.json' in bench
 
 
-def test_lifecycle_releases_instance_between_cycles():
-    src = _target_src('lifecycle_lib.py')
-    # The trace must not hold the app instance across cycles.  A lingering
-    # reference retained an uploaded app's .mpy bytecode and failed the next
-    # cycle's re-import with MemoryError -- a trace artifact, not OS
-    # behaviour, which made the uploaded repeated-cycle comparison useless.
-    # New ring members are found and removed through helpers whose loop
-    # variables cannot outlive the call.
-    assert 'def _new_instance' in src
-    assert 'def _remove_from_ring' in src
-    assert '_new_instance(system, before)' in src
-    assert '_remove_from_ring(system, inst)' in src
-    # The local reference is dropped (with a collect) before free heap is
-    # measured, so the retention proxy reflects OS retention, not the trace's
-    # own bookkeeping.
-    assert 'inst = None' in src
-    assert 'gc.collect()' in src
-    # A failed cycle breaks (rather than returns) so the retention proxy --
-    # carrying the number of cycles actually completed -- is still emitted.
-    assert 'cycles_completed' in src
-    # The sys.modules / parent-attribute check uses the module the class
-    # actually loaded from: register()'s top-level fallback imports the bare
-    # name for an uploaded app, not apps.<name>, so the spec string would test
-    # a key that never exists.
-    assert "getattr(type(inst), '__module__'" in src
-    # The old leaking pattern -- an explicit for-loop binding the instance to
-    # a function-scoped name that outlived the loop -- is gone.
-    assert 'for a in list(system.launcher_ring)' not in src
+class _LifecycleHost:
+    """Run the real run_cycle under CPython, where refcounts make an
+    instance's release observable the moment its last reference goes."""
+
+    def __init__(self, monkeypatch, fail_on=None):
+        monkeypatch.syspath_prepend(str(HEAPBENCH / 'target'))
+        self.lib = importlib.import_module('lifecycle_lib')
+        monkeypatch.setattr(self.lib.common, 'free_after_collect', lambda: 1000)
+        monkeypatch.setattr(self.lib.common, 'reset_low_water', lambda: None)
+        self.launcher_ring, self.quick_ring = [], []
+        self.fail_on = fail_on
+        self.refs = []
+        self.alive_at_disable = []
+        self.stages = []
+        self.notes = []
+
+    # Manager
+    def register(self, spec):
+        if len(self.refs) + 1 == self.fail_on:
+            raise MemoryError
+
+        class App:
+            pass
+        app = App()
+        self.refs.append(weakref.ref(app))
+        self.launcher_ring.append(app)
+
+    def switch(self, app):
+        pass
+
+    # Tracer
+    def checkpoint(self, name, **extra):
+        self.stages.append((name, extra['status']))
+        if name.endswith(':disable'):
+            self.alive_at_disable.append(self.refs[-1]() is not None)
+
+    def note(self, text, **extra):
+        self.notes.append(dict(extra, text=text))
+
+    def run(self):
+        self.lib.run_cycle(self, self, object(), {'label': 'x'}, 'uploaded',
+                           'apps.x.XApp', 3)
+        return self
+
+
+def test_lifecycle_releases_instance_before_disable_checkpoint(monkeypatch):
+    host = _LifecycleHost(monkeypatch).run()
+    assert host.alive_at_disable == [False] * 3
+
+
+def test_lifecycle_release_check_detects_a_held_instance(monkeypatch):
+    # Control for the test above: a trace that keeps the instance is caught.
+    host = _LifecycleHost(monkeypatch)
+    find, held = host.lib._new_instance, []
+
+    def pin(system, before):
+        held.append(find(system, before))
+        return held[-1]
+    monkeypatch.setattr(host.lib, '_new_instance', pin)
+    assert host.run().alive_at_disable == [True] * 3
+
+
+def test_lifecycle_failed_cycle_still_reports_the_proxy(monkeypatch):
+    host = _LifecycleHost(monkeypatch, fail_on=2).run()
+    assert host.stages[-1] == ('lifecycle:x:cycle2:enable', 'failed')
+    assert host.notes[-1]['retention_proxy']
+    assert host.notes[-1]['cycles_completed'] == 1
+
+
+@pytest.mark.parametrize('after, tail', [
+    (3248, 'after 3 of 3 cycles 3248 B; retained 960 B '
+           '(heap did not return; inspect the references above)'),
+    (4208, 'after 3 of 3 cycles 4208 B; retained 0 B (nothing retained)'),
+    (4408, 'after 3 of 3 cycles 4408 B; retained -200 B '
+           '(more free than before)'),
+])
+def test_retention_proxy_text(monkeypatch, after, tail):
+    lib = _LifecycleHost(monkeypatch).lib
+    assert lib.proxy_text('terminal', 'frozen', 4208, after, 3, 3) == (
+        'retention proxy terminal frozen: free before enable 4208 B, ' + tail)
 
 
 def test_lifecycle_entry_point_is_thin():
@@ -616,13 +670,6 @@ def test_lifecycle_entry_point_is_thin():
     assert 'lifecycle_lib.main()' in entry
     assert 'def run_cycle' not in entry
     assert 'def main' not in entry
-    # The retention proxy format labels the retained delta and the free-after
-    # separately and carries the verdict.  A prior version passed free-after
-    # into the delta slot and dropped the message.
-    lib = _target_src('lifecycle_lib.py')
-    assert 'retained {} B' in lib
-    assert 'free after {} B' in lib
-    assert 'heap did not return' in lib and 'nothing retained' in lib
 
 
 def test_workload_origin_rejects_inherited_module_globals():
@@ -682,6 +729,38 @@ def test_baseline_heap_size_rev_matches_summary():
             '%s: heap-size.txt repo_head=%s != summary repo_rev_full=%s '
             '(a stale cached heap-size.txt was copied in)'
             % (b.name, repo_head, rev_full))
+
+
+def _assert_lifecycle_evidence(records):
+    """Three complete cycles whose disable rows show the app was released."""
+    rows = {r['stage']: r for r in records
+            if str(r.get('stage', '')).startswith('lifecycle:')}
+    for step in ('enable', 'launch', 'exit', 'disable'):
+        got = [r for name, r in rows.items() if name.endswith(':' + step)]
+        assert [r['status'] for r in got] == ['ok'] * 3, (step, got)
+        assert all(r['largest'] for r in got), 'no Largest B for ' + step
+    for name, row in rows.items():
+        # The first frozen enable also loads the module, which the parent
+        # package keeps, so only repeat cycles must give the enable back.
+        if name.endswith(':disable') and (
+                row['form'] == 'uploaded' or ':first:' not in name):
+            enable = rows[name.replace(':disable', ':enable')]
+            assert -row['delta'] >= enable['delta'] / 2, (
+                '%s released %d B of the %d B its enable took: something '
+                'still holds the instance'
+                % (name, -row['delta'], enable['delta']))
+    proxy, = [r for r in records if r.get('retention_proxy')]
+    assert proxy['cycles_completed'] == 3
+    assert 'retained %d B (' % (proxy['free_before'] - proxy['free_after']) \
+        in proxy['text']
+
+
+def test_baseline_lifecycle_cycles_complete_and_release():
+    traces = [p for p in (HEAPBENCH / 'baseline').glob('*/raw/lifecycle_*.json')
+              if not p.stem.endswith('_overview')]
+    assert traces, 'no tracked lifecycle baseline'
+    for path in traces:
+        _assert_lifecycle_evidence(profiler.parse_trace(path.read_text()))
 
 
 # --------------------------------------------------------------------------
@@ -765,107 +844,55 @@ def test_integration_32bit_launches_terminal_and_life():
     assert 'INTEGRATION_OK' in result.stdout
 
 
+def _run_lifecycle(source, app, form):
+    script = _FIXTURE / 'lifecycle_probe.py'
+    script.write_text(source)
+    try:
+        result = subprocess.run(
+            ['docker', 'run', '--rm', '--platform', 'linux/amd64',
+             '-v', str(REPO / 'build-heapbench') + ':/build',
+             '--user', '%d:%d' % (os.getuid(), os.getgid()),
+             '-e', 'HOME=/tmp', 'wasp-heapbench-target:latest',
+             'bash', '-c',
+             'cd /build/fixture && /build/%s/micropython -X heapsize=%d '
+             'lifecycle_probe.py lifecycle.json 3 --case %s %s'
+             % (_OUT.name, _heap_limit(), app, form)],
+            capture_output=True, text=True, timeout=300)
+    finally:
+        script.unlink(missing_ok=True)
+    assert result.returncode == 0, result.stderr
+    return profiler.parse_trace(result.stdout)
+
+
 @pytest.mark.skipif(not _INTEGRATION_READY,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
-def test_integration_reenable_not_failed_by_trace_reference():
-    # The trace must not hold the app instance across cycles.  Before the fix
-    # a function-scoped loop variable retained it (and, for an uploaded app,
-    # its .mpy bytecode), so a re-enable failed with MemoryError though the
-    # ring was empty -- a trace artifact, not OS behaviour.
-    #
-    # The frozen case is the direct proof the trace releases its reference:
-    # frozen and uploaded share run_cycle's reference handling, and a frozen
-    # app's bytecode lives in the image, so its per-cycle cost is only objects.
-    # If the trace still held the instance the frozen re-enable would be failed
-    # by that retained reference too; it must complete every cycle.
-    #
-    # The uploaded case runs the same code against heap-copied bytecode.  With
-    # the trace logic frozen into the image (lifecycle_lib), the uploaded
-    # entry point no longer puts its own ~7 KB of bytecode on the heap it
-    # measures -- that footprint is what used to fragment the heap below the
-    # second cycle's import.  So every uploaded cycle must now complete: if the
-    # trace held the instance, or the probe footprint returned, this fails with
-    # MemoryError exactly as the pre-fix baseline did.
-    def run_case(form):
-        fixture_script = _FIXTURE / 'trace_lifecycle.py'
-        original = (fixture_script.read_bytes()
-                    if fixture_script.exists() else None)
-        shutil.copy(HEAPBENCH / 'target' / 'trace_lifecycle.py',
-                    fixture_script)
-        try:
-            return subprocess.run(
-                ['docker', 'run', '--rm', '--platform', 'linux/amd64',
-                 '-v', str(REPO / 'build-heapbench') + ':/build',
-                 '--user', '%d:%d' % (os.getuid(), os.getgid()),
-                 '-e', 'HOME=/tmp', 'wasp-heapbench-target:latest',
-                 'bash', '-c',
-                 'cd /build/fixture && /build/%s/micropython -X heapsize=%d '
-                 'trace_lifecycle.py lifecycle.json 3 --case stopwatch %s'
-                 % (_OUT.name, _heap_limit(), form)],
-                capture_output=True, text=True, timeout=300)
-        finally:
-            if original is not None:
-                fixture_script.write_bytes(original)
+@pytest.mark.parametrize('form', ['frozen', 'uploaded'])
+@pytest.mark.parametrize('app', ['stopwatch', 'terminal'])
+def test_integration_lifecycle_releases_app(app, form):
+    source = (HEAPBENCH / 'target' / 'trace_lifecycle.py').read_text()
+    _assert_lifecycle_evidence(_run_lifecycle(source, app, form))
 
-    def trace_records(result):
-        out = []
-        for line in result.stdout.splitlines():
-            line = line.strip()
-            if not line.startswith('{'):
-                continue
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-        return out
 
-    # Frozen: every enable cycle must succeed.  This is the regression test for
-    # the trace holding a reference -- the shared code path would fail it too.
-    frozen = run_case('frozen')
-    assert frozen.returncode == 0, frozen.stderr
-    f_en = [r for r in trace_records(frozen)
-            if str(r.get('stage', '')).endswith(':enable')]
-    assert len(f_en) == 3, (
-        'frozen: expected 3 enable cycles, got %d; trace:\n%s'
-        % (len(f_en), frozen.stdout))
-    bad = [e for e in f_en if e.get('status') != 'ok']
-    assert not bad, (
-        'frozen re-enable failed -- the trace holds a reference across '
-        'cycles: %s' % [(e.get('stage'), e.get('exception')) for e in bad])
+# Holds every instance the trace finds, as earlier versions did by accident.
+_PINNING_TRACE = '''
+import lifecycle_lib
+find, held = lifecycle_lib._new_instance, []
+def pin(system, before):
+    held.append(find(system, before))
+    return held[-1]
+lifecycle_lib._new_instance = pin
+lifecycle_lib.main()
+'''
 
-    # Uploaded: the same trace code, heap-copied bytecode.  Every cycle must
-    # complete now that the trace logic is frozen; a failed cycle means the
-    # trace holds a reference or the probe footprint returned.
-    up = run_case('uploaded')
-    assert up.returncode == 0, up.stderr
-    u_recs = trace_records(up)
-    u_en = [r for r in u_recs
-            if str(r.get('stage', '')).endswith(':enable')]
-    assert len(u_en) == 3, (
-        'uploaded: expected 3 enable cycles, got %d; trace:\n%s'
-        % (len(u_en), up.stdout))
-    bad_up = [e for e in u_en if e.get('status') != 'ok']
-    assert not bad_up, (
-        'uploaded re-enable failed -- the trace holds a reference or the probe '
-        'footprint returned: %s'
-        % [(e.get('stage'), e.get('exception')) for e in bad_up])
-    # The retention proxy must label the retained delta and the free-after
-    # correctly and carry the retention verdict.  A prior baseline mislabelled
-    # free-after as the delta and dropped the message.
-    proxy = [r for r in u_recs if r.get('retention_proxy')]
-    assert proxy, 'uploaded: retention proxy not emitted'
-    p = proxy[0]
-    assert p.get('cycles_completed') == 3, (
-        'uploaded: retention proxy cycles_completed=%r'
-        % p.get('cycles_completed'))
-    text = p.get('text', '')
-    pre, post = p.get('free_before'), p.get('free_after')
-    assert pre is not None and post is not None, (
-        'uploaded: proxy lacks free_before/free_after')
-    assert ('retained %d B' % (pre - post)) in text, (
-        'uploaded: proxy text mislabels the retained delta: %r' % text)
-    assert ('free after %d B' % post) in text, (
-        'uploaded: proxy text mislabels free-after: %r' % text)
-    assert ('heap did not return' in text or 'nothing retained' in text), (
-        'uploaded: proxy text lacks the retention verdict: %r' % text)
+
+@pytest.mark.skipif(not _INTEGRATION_READY,
+                    reason='heapbench 32-bit target build, fixture or docker '
+                           'not present; run tools/heapbench/bench.py first')
+@pytest.mark.parametrize('form', ['frozen', 'uploaded'])
+def test_integration_release_check_detects_a_pinned_app(form):
+    # Every cycle still fits with the app pinned, so completing the cycles
+    # proves nothing by itself; the release check has to be what fails.
+    records = _run_lifecycle(_PINNING_TRACE, 'stopwatch', form)
+    with pytest.raises(AssertionError, match='still holds the instance'):
+        _assert_lifecycle_evidence(records)
