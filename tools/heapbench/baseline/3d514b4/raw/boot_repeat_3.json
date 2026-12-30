@@ -1,0 +1,32 @@
+{"text": "heapbench boot trace: 32-bit unix MicroPython under stand-ins; hardware driver/graphics stages are unavailable or simulated, not measured.", "kind": "note", "t_ms": 341746987, "label": "boot"}
+mem: total=7358, current=2892, peak=4588
+stack: 1824 out of 40000
+GC: total: 41536, used: 1984, free: 39552
+ No. of 1-blocks: 31, 2-blocks: 10, max blk sz: 12, max free sz: 2362
+{"low": null, "t_ms": 341746989, "status": "ok", "label": "boot", "free": 39552, "stage": "interpreter", "delta": null}
+{"t_ms": 341746989, "low": null, "status": "unavailable", "label": "boot", "free": null, "stage": "drivers", "delta": null, "reason": "stand-in replaces drivers; frozen drivers never imported under emulation"}
+mem: total=25233, current=13867, peak=13931
+stack: 1824 out of 40000
+GC: total: 41536, used: 11760, free: 29776
+ No. of 1-blocks: 237, 2-blocks: 56, max blk sz: 30, max free sz: 1723
+{"t_ms": 341746992, "low": null, "status": "ok", "label": "boot", "free": 29776, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=41750, current=23644, peak=23804
+stack: 1824 out of 40000
+GC: total: 41536, used: 20800, free: 20736
+ No. of 1-blocks: 462, 2-blocks: 80, max blk sz: 30, max free sz: 1206
+{"low": null, "t_ms": 341746994, "status": "ok", "label": "boot", "free": 20736, "stage": "manager", "delta": 9040}
+mem: total=84978, current=36444, peak=37432
+stack: 1824 out of 40000
+GC: total: 41536, used: 28512, free: 13024
+ No. of 1-blocks: 677, 2-blocks: 101, max blk sz: 30, max free sz: 772
+{"low": null, "t_ms": 341747005, "status": "ok", "label": "boot", "free": 13024, "stage": "registered_defaults", "delta": 7712}
+mem: total=92728, current=38707, peak=39707
+stack: 1824 out of 40000
+GC: total: 41536, used: 29072, free: 12464
+ No. of 1-blocks: 684, 2-blocks: 100, max blk sz: 30, max free sz: 663
+{"low": null, "t_ms": 341747007, "status": "ok", "label": "boot", "free": 12464, "stage": "restored_settings", "delta": 560}
+mem: total=109458, current=52633, peak=52885
+stack: 1824 out of 40000
+GC: total: 41536, used: 29136, free: 12400
+ No. of 1-blocks: 676, 2-blocks: 98, max blk sz: 30, max free sz: 644
+{"low": 16, "t_ms": 341747039, "status": "ok", "label": "boot", "free": 12400, "stage": "first_face_draw", "delta": 64}

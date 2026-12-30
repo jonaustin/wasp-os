@@ -1,0 +1,116 @@
+{"text": "heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; enable/launch/exit/disable + repeated cycles, reference inspection.", "kind": "note", "t_ms": 341653653, "label": "lifecycle"}
+mem: total=7928, current=3706, peak=3750
+stack: 1792 out of 40000
+GC: total: 41536, used: 2848, free: 38688
+ No. of 1-blocks: 56, 2-blocks: 18, max blk sz: 12, max free sz: 2351
+{"low": null, "t_ms": 341653656, "status": "ok", "label": "lifecycle", "free": 38688, "stage": "interpreter", "delta": null}
+mem: total=25635, current=14569, peak=14633
+stack: 1792 out of 40000
+GC: total: 41536, used: 12624, free: 28912
+ No. of 1-blocks: 262, 2-blocks: 64, max blk sz: 30, max free sz: 1681
+{"t_ms": 341653660, "low": null, "status": "ok", "label": "lifecycle", "free": 28912, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=42505, current=24515, peak=24675
+stack: 1792 out of 40000
+GC: total: 41536, used: 21840, free: 19696
+ No. of 1-blocks: 487, 2-blocks: 88, max blk sz: 30, max free sz: 1141
+{"low": null, "t_ms": 341653663, "status": "ok", "label": "lifecycle", "free": 19696, "stage": "manager", "delta": 9216}
+mem: total=85503, current=37269, peak=38257
+stack: 1792 out of 40000
+GC: total: 41536, used: 29504, free: 12032
+ No. of 1-blocks: 702, 2-blocks: 109, max blk sz: 30, max free sz: 710
+{"low": null, "t_ms": 341653674, "status": "ok", "label": "lifecycle", "free": 12032, "stage": "registered_defaults", "delta": 7664}
+mem: total=93432, current=39711, peak=40711
+stack: 1792 out of 40000
+GC: total: 41536, used: 30240, free: 11296
+ No. of 1-blocks: 709, 2-blocks: 108, max blk sz: 30, max free sz: 590
+{"low": null, "t_ms": 341653676, "status": "ok", "label": "lifecycle", "free": 11296, "stage": "restored_settings", "delta": 736}
+mem: total=109858, current=53333, peak=53585
+stack: 1792 out of 40000
+GC: total: 41536, used: 30000, free: 11536
+ No. of 1-blocks: 701, 2-blocks: 106, max blk sz: 30, max free sz: 590
+{"low": 0, "t_ms": 341653707, "status": "ok", "label": "lifecycle", "free": 11536, "stage": "first_face_draw", "delta": -240}
+mem: total=110704, current=54047, peak=54047
+stack: 1904 out of 40000
+GC: total: 41536, used: 30160, free: 11376
+ No. of 1-blocks: 696, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653708, "stage": "lifecycle:warmup:first:enable", "delta": 160, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "warmup", "free": 11376, "module": "lifecycle_lib"}
+mem: total=111230, current=54373, peak=54373
+stack: 1904 out of 40000
+GC: total: 41536, used: 30160, free: 11376
+ No. of 1-blocks: 696, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"app": "warmup", "stage": "lifecycle:warmup:first:launch", "delta": 0, "label": "lifecycle", "form": "control", "attempt": "first", "t_ms": 341653712, "low": null, "status": "ok", "free": 11376}
+mem: total=127914, current=68117, peak=68317
+stack: 1904 out of 40000
+GC: total: 41536, used: 30144, free: 11392
+ No. of 1-blocks: 696, 2-blocks: 104, max blk sz: 30, max free sz: 590
+{"app": "warmup", "stage": "lifecycle:warmup:first:exit", "delta": -16, "label": "lifecycle", "attempt": "first", "form": "control", "t_ms": 341653742, "low": null, "status": "ok", "free": 11392}
+{"text": "references after warmup:first (control)", "t_ms": 341653743, "kind": "note", "alarms_total": 2, "module": "lifecycle_lib", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": true, "apps_attr": null, "in_ring": false, "form": "control", "phase": "warmup:first"}
+mem: total=129811, current=69046, peak=69131
+stack: 1904 out of 40000
+GC: total: 41536, used: 30160, free: 11376
+ No. of 1-blocks: 696, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653743, "stage": "lifecycle:warmup:first:disable", "delta": 16, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "warmup", "free": 11376, "removed": true}
+mem: total=130579, current=69302, peak=69302
+stack: 1904 out of 40000
+GC: total: 41536, used: 30144, free: 11392
+ No. of 1-blocks: 695, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653744, "stage": "lifecycle:control:first:enable", "delta": -16, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11392, "module": "lifecycle_lib"}
+mem: total=131106, current=69629, peak=69629
+stack: 1904 out of 40000
+GC: total: 41536, used: 30144, free: 11392
+ No. of 1-blocks: 695, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:first:launch", "delta": 0, "label": "lifecycle", "form": "control", "attempt": "first", "t_ms": 341653747, "low": null, "status": "ok", "free": 11392}
+mem: total=147791, current=83374, peak=83573
+stack: 1904 out of 40000
+GC: total: 41536, used: 30128, free: 11408
+ No. of 1-blocks: 695, 2-blocks: 104, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:first:exit", "delta": -16, "label": "lifecycle", "attempt": "first", "form": "control", "t_ms": 341653778, "low": null, "status": "ok", "free": 11408}
+{"text": "references after control:first (control)", "t_ms": 341653778, "kind": "note", "alarms_total": 2, "module": "lifecycle_lib", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": true, "apps_attr": null, "in_ring": false, "form": "control", "phase": "control:first"}
+mem: total=149692, current=84307, peak=84391
+stack: 1904 out of 40000
+GC: total: 41536, used: 30144, free: 11392
+ No. of 1-blocks: 695, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653778, "stage": "lifecycle:control:first:disable", "delta": 16, "form": "control", "attempt": "first", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11392, "removed": true}
+mem: total=150508, current=84611, peak=84611
+stack: 1904 out of 40000
+GC: total: 41536, used: 30176, free: 11360
+ No. of 1-blocks: 697, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653779, "stage": "lifecycle:control:cycle2:enable", "delta": 32, "form": "control", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11360, "module": "lifecycle_lib"}
+mem: total=151036, current=84939, peak=84939
+stack: 1904 out of 40000
+GC: total: 41536, used: 30176, free: 11360
+ No. of 1-blocks: 697, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:cycle2:launch", "delta": 0, "label": "lifecycle", "form": "control", "attempt": "cycle2", "t_ms": 341653782, "low": null, "status": "ok", "free": 11360}
+mem: total=167722, current=98685, peak=98883
+stack: 1904 out of 40000
+GC: total: 41536, used: 30160, free: 11376
+ No. of 1-blocks: 697, 2-blocks: 104, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:cycle2:exit", "delta": -16, "label": "lifecycle", "attempt": "cycle2", "form": "control", "t_ms": 341653813, "low": null, "status": "ok", "free": 11376}
+{"text": "references after control:cycle2 (control)", "t_ms": 341653813, "kind": "note", "alarms_total": 2, "module": "lifecycle_lib", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": true, "apps_attr": null, "in_ring": false, "form": "control", "phase": "control:cycle2"}
+mem: total=169634, current=99645, peak=99728
+stack: 1904 out of 40000
+GC: total: 41536, used: 30192, free: 11344
+ No. of 1-blocks: 697, 2-blocks: 102, max blk sz: 30, max free sz: 590
+{"t_ms": 341653813, "stage": "lifecycle:control:cycle2:disable", "delta": 32, "form": "control", "attempt": "cycle2", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11344, "removed": true}
+mem: total=170450, current=99949, peak=99949
+stack: 1904 out of 40000
+GC: total: 41536, used: 30176, free: 11360
+ No. of 1-blocks: 697, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"t_ms": 341653814, "stage": "lifecycle:control:cycle3:enable", "delta": -16, "form": "control", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11360, "module": "lifecycle_lib"}
+mem: total=170978, current=100277, peak=100277
+stack: 1904 out of 40000
+GC: total: 41536, used: 30176, free: 11360
+ No. of 1-blocks: 697, 2-blocks: 103, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:cycle3:launch", "delta": 0, "label": "lifecycle", "form": "control", "attempt": "cycle3", "t_ms": 341653817, "low": null, "status": "ok", "free": 11360}
+mem: total=187664, current=114023, peak=114221
+stack: 1904 out of 40000
+GC: total: 41536, used: 30160, free: 11376
+ No. of 1-blocks: 697, 2-blocks: 104, max blk sz: 30, max free sz: 590
+{"app": "control", "stage": "lifecycle:control:cycle3:exit", "delta": -16, "label": "lifecycle", "attempt": "cycle3", "form": "control", "t_ms": 341653848, "low": null, "status": "ok", "free": 11376}
+{"text": "references after control:cycle3 (control)", "t_ms": 341653848, "kind": "note", "alarms_total": 2, "module": "lifecycle_lib", "apps_user_attr": null, "alarms_referencing_inst": 0, "label": "lifecycle", "module_in_sys_modules": true, "apps_attr": null, "in_ring": false, "form": "control", "phase": "control:cycle3"}
+mem: total=189576, current=114983, peak=115066
+stack: 1904 out of 40000
+GC: total: 41536, used: 30192, free: 11344
+ No. of 1-blocks: 697, 2-blocks: 102, max blk sz: 30, max free sz: 590
+{"t_ms": 341653849, "stage": "lifecycle:control:cycle3:disable", "delta": 32, "form": "control", "attempt": "cycle3", "low": null, "status": "ok", "label": "lifecycle", "app": "control", "free": 11344, "removed": true}
+{"cycles_completed": 3, "form": "control", "text": "retention proxy control control: free before enable 11728 B, after 3 of 3 cycles 11712 B; retained 16 B (nothing retained)", "label": "lifecycle", "free_after": 11712, "free_before": 11728, "t_ms": 341653849, "retention_proxy": true, "app": "control", "kind": "note"}

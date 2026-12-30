@@ -103,8 +103,8 @@ leaves 20736 B free after the manager loads and 12400 B after the checked-in
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
 | Terminal    | 640 B  | 1696 B          | 1716 B      |
-| Calculator  | 496 B  | 1824 B          | 1746 B      |
-| Pixel Clock | 784 B  | 2528 B          | 2407 B      |
+| Calculator  | 496 B  | 1952 B          | 1746 B      |
+| Pixel Clock | 784 B  | 2656 B          | 2407 B      |
 
 A frozen application's bytecode lives in the image, not on the heap
 (``do_execute_proto_fun``, ``micropython/py/builtinimport.c``), so its cost is

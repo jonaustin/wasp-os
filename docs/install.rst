@@ -711,10 +711,10 @@ Compare changes by the memory report: bytes free after startup, the largest
 block, and each app's cost. The capacity count depends on which apps are tried
 and in what order, so it only shows whether the same test set fits better than
 before; it is not how many apps a watch holds. An app counts as *usable* there
-only if it launched twice and did so again after a restart. Which apps still
-launch in a nearly full heap varies from run to run, for a reason not yet found, so
-that count is a range over the repeats: two builds differ only if their ranges do
-not overlap. The *first failure*
+only if it launched twice and did so again after a restart. In some builds,
+which apps still launch in the nearly full heap varies from run to run, for a
+reason not yet found, so the count is a range over the repeats: two builds differ
+only if their ranges do not overlap. The *first failure*
 is the first app whose load or launch raised ``MemoryError``.
 
 An app's own cost repeats exactly for one build, but has moved by 128 bytes between
