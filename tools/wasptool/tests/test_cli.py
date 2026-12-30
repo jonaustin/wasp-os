@@ -445,12 +445,19 @@ def test_alarm_unset_checks_the_time(capsys):
     assert e.value.code == 2 and 'not a time of day' in capsys.readouterr().err
 
 
-def test_app_switch_command_is_there():
+def test_app_switch_command_is_there(capsys):
     # The subcommand exists and takes --yes; without a watch it says so
     parser = cli.parser()
     args = parser.parse_args(['app', 'switch', '--yes'])
     assert args.action == 'switch' and args.yes
     assert not parser.parse_args(['app', 'switch']).yes
+
+    with pytest.raises(SystemExit) as e:
+        parser.parse_args(['app', '-h'])
+    assert e.value.code == 0
+    help_text = ' '.join(capsys.readouterr().out.split())
+    assert ('use built-in versions of matching uploads and delete the uploads'
+            in help_text)
 
 
 def test_wait_for_watch_waits_for_the_watch(monkeypatch):

@@ -826,7 +826,8 @@ def parser():
     a.add_argument('name')
     a = appsub.add_parser(
         'switch',
-        help='move uploads the firmware now has built in to those copies',
+        help='use built-in versions of matching uploads and delete the '
+             'uploads',
         description='For every app or watch face uploaded to the watch that '
                     'the firmware now running has built in: move the saved '
                     'face and the apps setting to the built-in copies, '
