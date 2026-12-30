@@ -471,6 +471,138 @@ def test_heapbench_lives_only_under_tools():
 
 
 # --------------------------------------------------------------------------
+# Stage-view scope labels, the scope-note footnote, and failed-launch rows
+# (review: the stage view must not drop the simulated/combined labels, the
+# scope note, or a failed launch).
+# --------------------------------------------------------------------------
+def test_stage_view_renders_scope_note_footnote():
+    recs = [_rec('interpreter', 39456, largest=37248)]
+    text, _ = profiler.render_stage_view(
+        recs, scope_note='32-bit unix under stand-ins; drivers n/a')
+    lines = text.splitlines()
+    assert all(len(l) <= 80 for l in lines)
+    foots = [l for l in lines if l.startswith('scope: ')]
+    assert len(foots) == 1
+    assert 'stand-ins' in foots[0]
+    # Without a scope note there is no footnote line.
+    text2, _ = profiler.render_stage_view(recs)
+    assert not any(l.startswith('scope: ') for l in text2.splitlines())
+
+
+def test_stage_view_marks_simulated_combined_and_unavailable():
+    recs = [
+        _rec('drivers', None, status='unavailable'),
+        _rec('graphics_fonts', 29760, largest=27152,
+             note='simulated: stand-in display + frozen draw565'),
+    ]
+    text, _ = profiler.render_stage_view(recs)
+    lines = text.splitlines()
+    gf = next(l for l in lines
+              if l[_NAME].strip().startswith('graphics_fonts'))
+    # A simulated stage is labelled, never read as a measured hardware stage.
+    assert '(sim)' in gf[_NAME]
+    dr = next(l for l in lines if l[_NAME].strip().startswith('drivers'))
+    assert '(unavail)' in dr[_NAME]
+    # A combined stage is labelled too.
+    text2, _ = profiler.render_stage_view(
+        [_rec('manager', 20672, note='combined: driver + graphics init')])
+    mg = next(l for l in text2.splitlines()
+              if l[_NAME].strip().startswith('manager'))
+    assert '(comb)' in mg[_NAME]
+
+
+def test_stage_view_renders_failed_launch_rows():
+    # A failed reboot/launch is a row with its exception, not a dropped note.
+    recs = [
+        _rec('interpreter', 39456, largest=37248),
+        {'stage': 'app:about:reboot', 'status': 'failed', 'app': 'about',
+         'form': 'frozen', 'exception': 'AttributeError',
+         'attempt': 'reboot', 't_ms': 0, 'label': 'workload:r'},
+        {'stage': 'app:software:reboot', 'status': 'failed', 'app': 'software',
+         'form': 'frozen', 'exception': 'MemoryError',
+         'attempt': 'reboot', 't_ms': 0, 'label': 'workload:r'},
+    ]
+    text, _ = profiler.render_stage_view(recs)
+    lines = text.splitlines()
+    assert all(len(l) <= 80 for l in lines)
+    about = next(l for l in lines if l[_NAME].strip().startswith('about'))
+    software = next(l for l in lines
+                    if l[_NAME].strip().startswith('software'))
+    assert '(fail:' in about[_NAME]
+    assert '(fail:' in software[_NAME]
+
+
+# --------------------------------------------------------------------------
+# Target-side probes. The 32-bit scripts run under MicroPython (not CPython),
+# so CI asserts the probe logic is present by its distinctive identifiers;
+# each fails if the probe is removed. The integration test below runs them
+# for real when a build exists.
+# --------------------------------------------------------------------------
+def _target_src(name):
+    return (HEAPBENCH / 'target' / name).read_text(encoding='utf-8')
+
+
+def _bench_src():
+    return (HEAPBENCH / 'bench.py').read_text(encoding='utf-8')
+
+
+def test_lifecycle_probes_callbacks_shared_import_and_origin():
+    src = _target_src('trace_lifecycle.py')
+    # Callbacks: the manager's _alarms queue is inspected for a bound
+    # reference, so a retained callback is a known reference, not a guess.
+    assert 'alarms_referencing_inst' in src
+    assert '__self__' in src
+    # Shared import: two apps sharing a module; disabling one must not break
+    # the other (the shared module survives, the second still launches).
+    assert 'def shared_import_check' in src
+    assert 'shared_survives' in src
+    assert 'second_launches' in src
+    # Uploaded origin: the class __module__ proves the top-level fallback
+    # loaded the .mpy, replacing the old static fallback note.
+    assert 'fallback_loaded' in src
+    assert 'fallback check: register' not in src
+
+
+def test_lifecycle_and_bench_run_fresh_process_per_case():
+    src = _target_src('trace_lifecycle.py')
+    assert '--case' in src and '--overview' in src
+    bench = _bench_src()
+    assert '--case' in bench and '--overview' in bench
+    # Each (app, form) gets its own run, so an uploaded app's first use vs
+    # repeated cycles are measured on a clean heap.
+    assert 'lifecycle_%s_%s.json' in bench
+
+
+def test_workload_origin_rejects_inherited_module_globals():
+    src = _target_src('workload.py')
+    # _origin only accepts a method whose globals belong to the class's own
+    # module, so an inherited method cannot misreport the origin file.
+    assert "glb.get('__name__') != mod_name" in src
+
+
+def test_workload_reboot_emits_failure_rows_not_just_notes():
+    src = _target_src('workload.py')
+    # The reboot run records a failed launch as a checkpoint row (status
+    # 'failed' + exception) and reports the failed names, so a silently
+    # skipped launch is not a success.
+    assert 'app:{}:reboot' in src
+    assert 'launcher apps, {} failed' in src
+    assert 'reboot_failed=failed' in src
+
+
+def test_baseline_preserves_fixture_config_and_pins_tool_version():
+    bench = _bench_src()
+    # The tracked baseline keeps the saved-face settings + candidate order and
+    # pins the exact tool bytes + commit (review: baseline provenance).
+    assert "'settings.json'" in bench
+    assert "'pool_frozen.tsv'" in bench
+    assert "'pool_uploaded.tsv'" in bench
+    assert 'fixture-config-sha256' in bench
+    assert 'tools_sha256' in bench
+    assert 'repo_rev_full' in bench
+
+
+# --------------------------------------------------------------------------
 # Integration: the real 32-bit binary launches apps under the stand-ins.
 # Skipped unless the target build, fixture and docker are all present.
 # --------------------------------------------------------------------------

@@ -131,12 +131,14 @@ def _row_name(rec):
     return stage
 
 
-def render_stage_view(records, order=BOOT_STAGES, width=80):
+def render_stage_view(records, order=BOOT_STAGES, width=80, scope_note=None):
     """Render the stage view. Returns (text, missing_stages).
 
     ``order`` lists the stages to render in canonical order; any not present in
     ``records`` becomes an n/a row flagged with '!'. Records not in ``order``
-    (app rows, lifecycle stages) follow, in trace order. Notes are not rows.
+    (app rows, lifecycle stages) follow, in trace order. Note records are not
+    rows; a ``scope_note``, when given, renders as a one-line footnote so the
+    view carries the issue's "one short scope note".
     """
     by_stage = {}
     extra = []
@@ -179,6 +181,11 @@ def render_stage_view(records, order=BOOT_STAGES, width=80):
     for rec in extra:
         lines.append(_stage_line(rec))
 
+    # One short scope note (the issue requires it): what these numbers are and
+    # are not, as a footnote so every row above stays a measurement.
+    if scope_note:
+        lines.append(('scope: ' + scope_note)[:width])
+
     return '\n'.join(lines), missing
 
 
@@ -209,6 +216,14 @@ def _stage_line(rec):
         name = name + ' (fail:{})'.format(_abbr_exc(rec.get('exception', '?')))
     elif status == 'not-attempted':
         name = name + ' (skip)'
+    # Honest scope marker: the record's own note labels simulated/combined
+    # stages (graphics_fonts carries note='simulated: ...'), so a row is never
+    # read as a measured hardware stage it is not.
+    note = rec.get('note') or ''
+    if 'simulated' in note:
+        name = name + ' (sim)'
+    elif 'combined' in note:
+        name = name + ' (comb)'
     name = name[:NAME_W]
     return (name.ljust(NAME_W)
             + _fmt_delta(rec.get('delta'), DELTA_W)

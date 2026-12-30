@@ -440,7 +440,7 @@ def main(argv=None):
     print('compiled %d .mpy' % len(mpy_sizes), file=sys.stderr)
 
     frozen, uploaded = gen_pools(candidates, fillers, mpy_sizes)
-    gen_lifecycle(candidates)
+    lifecycle_entries = gen_lifecycle(candidates)
     gen_settings(candidates)
 
     raw = os.path.join(out_dir, 'raw')
@@ -448,8 +448,21 @@ def main(argv=None):
 
     print('-- traces --', file=sys.stderr)
     run_trace(out, 'trace_boot.py', [], os.path.join(raw, 'boot.json'))
-    run_trace(out, 'trace_lifecycle.py', ['lifecycle.json', '3'],
-              os.path.join(raw, 'lifecycle.json'))
+    # Lifecycle: one fresh process per (app, form) so an uploaded app's
+    # first use and repeated cycles are measured on a clean heap -- the old
+    # all-in-one run exhausted the heap and MemoryError'd the later enables
+    # -- plus one overview process for face-switch and shared-import check.
+    run_trace(out, 'trace_lifecycle.py',
+              ['lifecycle.json', '3', '--overview'],
+              os.path.join(raw, 'lifecycle_overview.json'))
+    for entry in lifecycle_entries:
+        for form in ('frozen', 'uploaded'):
+            if not entry.get(form):
+                continue
+            run_trace(out, 'trace_lifecycle.py',
+                      ['lifecycle.json', '3', '--case', entry['label'], form],
+                      os.path.join(raw, 'lifecycle_%s_%s.json'
+                                   % (entry['label'], form)))
     run_trace(out, 'workload.py', ['capacity', 'pool_frozen.tsv'],
               os.path.join(raw, 'capacity_frozen.json'))
     run_trace(out, 'workload.py', ['capacity', 'pool_uploaded.tsv'],
@@ -602,7 +615,12 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
             return profiler.parse_trace(fh.read())
 
     boot = load('boot.json')
-    lifecycle = load('lifecycle.json')
+    # The lifecycle trace runs one fresh process per app/form plus an overview;
+    # concatenate every lifecycle raw file into one record list.
+    lifecycle = []
+    for fname in sorted(os.listdir(raw)):
+        if fname.startswith('lifecycle') and fname.endswith('.json'):
+            lifecycle += load(fname)
     reboot = load('reboot.json')
     cap_frozen = load('capacity_frozen.json')
     cap_uploaded = load('capacity_uploaded.json')
@@ -632,8 +650,13 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         return [r for r in records
                 if r.get('stage') and r.get('stage') not in profiler.BOOT_STAGES]
 
+    # One short scope note (the issue requires it) rendered as a footnote
+    # of the stage view; the detailed scope travels in summary.json +
+    # docs/install.rst.
+    scope_note = ('32-bit unix under stand-ins; drivers n/a, '
+                  'graphics simulated')
     stage_text, missing = profiler.render_stage_view(
-        boot + extra(lifecycle) + extra(reboot))
+        boot + extra(lifecycle) + extra(reboot), scope_note=scope_note)
     _write(os.path.join(out_dir, 'report-stage.txt'), stage_text + '\n')
 
     # Capacity view: both sets in one table (frozen first, then uploaded).
@@ -652,22 +675,41 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
     # Repeat variance: post-boot free + largest across runs.
     var = _variance(repeats)
 
+    # Reboot launches: success and failure counts, so a failed reboot launch is
+    # visible here and not only in the raw trace (a silent skip is not a pass).
+    reboot_rows = [r for r in reboot
+                   if str(r.get('stage', '')).startswith('app:')
+                   and str(r.get('stage', '')).endswith(':reboot')]
+    reboot_ok = sum(1 for r in reboot_rows if r.get('status') == 'ok')
+    reboot_failed = [r.get('app') for r in reboot_rows
+                     if r.get('status') == 'failed']
+
+    repo_rev_full = subprocess.run(
+        ['git', 'rev-parse', 'HEAD'], cwd=REPO,
+        capture_output=True, text=True).stdout.strip()
+
     summary = {
         'generated_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'repo_rev': rev,
+        'repo_rev_full': repo_rev_full,
+        'tools_sha256': _tools_sha256(),
         'heap_size_bytes': heap,
         'appregistry_sha256': _file_sha256(
             os.path.join(FIXTURE, 'wasp', 'appregistry.py')),
         'candidates': {'real': len(candidates), 'filler': len(fillers)},
         'capacity': sets,
         'capacity_inferred': inferred_sets,
+        'reboot': {'launched': reboot_ok, 'failed': reboot_failed},
         'probe_overhead': overhead,
         'repeat_variance': var,
         'n_repeats': n_repeats,
         'missing_boot_stages': missing,
         'scope': ('32-bit unix MicroPython under hardware stand-ins; driver/'
                   'graphics stages unavailable or simulated, not measured. '
-                  'Launch ms is Rosetta/Docker-relative.'),
+                  'Launch ms is Rosetta/Docker-relative. The capacity and '
+                  'reboot workload scripts carry their own bytecode on the '
+                  'heap, so their free bytes at boot are lower than the boot '
+                  'trace; only within-workload deltas and comparisons apply.'),
     }
     _write_json(os.path.join(out_dir, 'summary.json'), summary)
 
@@ -681,6 +723,19 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         shutil.copy(hs, os.path.join(out_dir, 'heap-size.txt'))
     # mpy sizes beside deltas (origin evidence) -- a small table.
     _write_json(os.path.join(out_dir, 'mpy-sizes.json'), mpy_sizes)
+    # Fixture configuration + app order (the issue: "Record exact revisions,
+    # configuration, fixture app order, face/source and omitted hardware").
+    # Copy the saved-face settings and both capacity pools into the tracked
+    # baseline so the face/source and the exact candidate order are preserved,
+    # not only under gitignored build-heapbench/fixture.
+    fixture_cfg = {}
+    for name in ('settings.json', 'pool_frozen.tsv', 'pool_uploaded.tsv'):
+        src = os.path.join(FIXTURE, name)
+        if os.path.exists(src):
+            shutil.copy(src, os.path.join(out_dir, name))
+            fixture_cfg[name] = _file_sha256(src)
+    _write_json(os.path.join(out_dir, 'fixture-config-sha256.json'),
+                fixture_cfg)
 
 
 def _variance(repeat_texts):
@@ -714,6 +769,33 @@ def _file_sha256(path):
             return hashlib.sha256(fh.read()).hexdigest()
     except OSError:
         return None
+
+
+def _tools_sha256():
+    """Combined hash pinning the exact heapbench tool version measured.
+
+    The baseline's repo_rev names the commit this ran on; this hash names the
+    tool bytes themselves, so the measurement stays reproducible even when the
+    commit predates a tool edit (or the branch is later rebased).
+    """
+    import hashlib
+    h = hashlib.sha256()
+    files = []
+    for root, dirs, names in os.walk(HERE):
+        dirs[:] = [d for d in dirs if d != 'baseline']
+        for n in names:
+            if n.endswith('.py'):
+                files.append(os.path.join(root, n))
+    for path in sorted(files):
+        rel = os.path.relpath(path, HERE)
+        try:
+            with open(path, 'rb') as fh:
+                data = fh.read()
+        except OSError:
+            continue
+        h.update(rel.encode())
+        h.update(hashlib.sha256(data).digest())
+    return h.hexdigest()
 
 
 if __name__ == '__main__':

@@ -2,9 +2,13 @@
 """App-lifecycle heap trace for the heapbench 32-bit target.
 
 Run by the 32-bit unix port (or, later, on an authorized watch via
-``wasptool exec``) from the fixture flash root::
+``wasptool exec``) from the fixture flash root. ``bench.py`` runs one fresh
+process per app/form so an uploaded app's first use and repeated cycles are
+measured on a clean heap, plus one overview process::
 
-    micropython -X heapsize=<n> trace_lifecycle.py lifecycle.json
+    micropython -X heapsize=<n> trace_lifecycle.py lifecycle.json 3 \
+        --case terminal frozen
+    micropython -X heapsize=<n> trace_lifecycle.py lifecycle.json 3 --overview
 
 ``lifecycle.json`` (written by ``tools/heapbench/bench.py``)::
 
@@ -25,8 +29,16 @@ hypothesis:
   the module from ``sys.modules`` but does **not** clear the attribute the
   import machinery set on the parent package, so the package may still hold
   the module -- the epic's stated hypothesis, checked directly
+* callback holders: the manager's ``_alarms`` queue (``set_alarm`` actions),
+  checked for a bound reference to the app, so a retained callback is a known
+  reference rather than a hypothesis
 * a free-heap proxy: after ``disable`` + ``gc.collect()``, does free return to
   the pre-enable level (nothing retained) or stay low (something retained)?
+
+The overview run also checks a **shared import** (two apps importing
+``fonts``; disabling one must not break the other) and records, per uploaded
+case, the class ``__module__`` proving the top-level upload fallback loaded
+the ``apps/<name>.mpy`` rather than a frozen module.
 
 No loader behaviour is changed and no leak is assumed; the trace reports what
 the references are. Emitted as JSON lines (see ``common.py``).
@@ -63,9 +75,12 @@ def inspect(system, inst, mod_name, form, phase):
     """Record what still references ``inst``/its module after a disable.
 
     Returns a findings dict; the caller emits it as a note. Known facts (ring,
-    sys.modules, parent attribute) are reported as found; the free-heap proxy
-    is the measurable signal behind the "callbacks/retention keep it alive"
-    hypothesis, which stays a hypothesis until a specific owner is named.
+    sys.modules, parent attribute, callback holder) are reported as found; the
+    free-heap proxy is the measurable signal that sits behind the "callbacks or
+    retention keep it alive" hypothesis. Callbacks are inspected directly (the
+    manager's ``_alarms`` queue), so a retained callback is a known reference,
+    not a hypothesis; the hypothesis only survives for a holder this target
+    does not model.
     """
     findings = {
         'kind': 'note',
@@ -76,12 +91,29 @@ def inspect(system, inst, mod_name, form, phase):
         'module_in_sys_modules': mod_name in sys.modules,
         'free_after_collect': common.free_after_collect(),
     }
+    # Callback holder the manager's tick processes: _alarms holds (time,
+    # action) pairs queued by set_alarm. An action bound to this app keeps it
+    # alive after disable -- a known reference, counted here. The stand-in
+    # watch exposes no app callback slots (no-op display/sensor stubs), so
+    # _alarms is the only callback holder this target models; a real watch adds
+    # its own, which a target trace inspects the same way.
+    alarms = getattr(system, '_alarms', None) or []
+    alarms_ref = 0
+    for pair in alarms:
+        try:
+            action = pair[1]
+        except (IndexError, TypeError):
+            continue
+        if getattr(action, '__self__', None) is inst:
+            alarms_ref += 1
+    findings['alarms_total'] = len(alarms)
+    findings['alarms_referencing_inst'] = alarms_ref
     if form == 'frozen':
         findings['apps_attr'] = _parent_attrs('apps', mod_name)
         findings['apps_user_attr'] = _parent_attrs('apps.user', mod_name)
     else:
         # Uploaded apps import as a top-level module; no parent package holds
-        # them, so the only caches are sys.modules (checked) and any callback.
+        # them, so the only caches are sys.modules (checked) and _alarms above.
         findings['apps_attr'] = None
         findings['apps_user_attr'] = None
     return findings
@@ -129,6 +161,23 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
             sample_low=False, status='ok', app=label, form=form,
             attempt=attempt, spec=spec,
         )
+
+        # Top-level upload fallback proof: for the uploaded form the class's
+        # __module__ must be the bare top-level name register()'s ImportError
+        # fallback imported (the uploaded apps/<name>.mpy), never apps.user.*
+        # (frozen). A module-name check recorded as a row -- the evidence the
+        # static fallback note used to stand in for.
+        if form == 'uploaded':
+            parts = spec.split('.')
+            top = parts[1] if len(parts) >= 3 else spec
+            actual = getattr(type(inst), '__module__', None)
+            tracer.checkpoint(
+                'lifecycle:{}:{}:origin'.format(label, attempt),
+                sample_low=False, status='ok' if actual == top else 'failed',
+                app=label, form=form, attempt=attempt,
+                class_module=actual, expected_top=top,
+                fallback_loaded=(actual == top),
+            )
 
         # launch (foreground) -- low-water sampled across the draw
         common.reset_low_water()
@@ -230,6 +279,90 @@ def face_switch(tracer, system, face):
             pass
 
 
+def shared_import_check(tracer, system, face, entries):
+    """Disabling one of two apps that share a module must not break the other.
+
+    The lifecycle fixture's terminal face and stopwatch app both import the
+    frozen ``fonts`` module. Enable both, confirm ``fonts`` is loaded, disable
+    the first, then confirm ``fonts`` is still present and the second still
+    launches. A shared import that was double-loaded or wrongly evicted when
+    one of its users was disabled would fail this. This is the issue's "test
+    shared imports"; the result is a checkpoint row, not a hypothesis.
+    """
+    shared = 'fonts'
+    a = next((e for e in entries if e['label'] == 'terminal'), None)
+    b = next((e for e in entries if e['label'] == 'stopwatch'), None)
+    if not (a and b and a.get('frozen') and b.get('frozen')):
+        tracer.checkpoint('lifecycle:shared_import', status='unavailable',
+                          reason='need terminal+stopwatch frozen entries')
+        return
+
+    def enable(spec, tag):
+        before = set(id(x) for x in system.launcher_ring) \
+            | set(id(x) for x in system.quick_ring)
+        try:
+            system.register(spec)
+        except Exception as exc:  # noqa: BLE001 - classify, never swallow
+            tracer.checkpoint('lifecycle:shared:%s:enable' % tag,
+                              status='failed',
+                              exception=type(exc).__name__)
+            return None
+        for x in list(system.launcher_ring) + list(system.quick_ring):
+            if id(x) not in before:
+                return x
+        tracer.checkpoint('lifecycle:shared:%s:enable' % tag,
+                          status='failed', exception='NotInRing')
+        return None
+
+    inst_a = enable(a['frozen'], 'terminal')
+    inst_b = enable(b['frozen'], 'stopwatch')
+    if inst_a is None or inst_b is None:
+        return
+    shared_loaded = shared in sys.modules
+
+    # Both must launch while both are enabled.
+    both_launch = True
+    for inst in (inst_a, inst_b):
+        try:
+            system.switch(inst)
+            system.switch(face)
+        except Exception:  # noqa: BLE001
+            both_launch = False
+
+    # Disable the first; the shared module must survive for the second.
+    try:
+        system.launcher_ring.remove(inst_a)
+    except ValueError:
+        pass
+    gc.collect()
+    shared_survives = shared in sys.modules
+
+    # The second app must still launch on the shared module.
+    second_launches = True
+    try:
+        system.switch(inst_b)
+        system.switch(face)
+    except Exception:  # noqa: BLE001
+        second_launches = False
+    try:
+        system.launcher_ring.remove(inst_b)
+    except ValueError:
+        pass
+    gc.collect()
+
+    ok = shared_loaded and both_launch and shared_survives and second_launches
+    tracer.checkpoint(
+        'lifecycle:shared_import', status='ok' if ok else 'failed',
+        shared_module=shared, shared_loaded=shared_loaded,
+        both_launch=both_launch, shared_survives_disable=shared_survives,
+        second_launches_after=second_launches)
+    tracer.note(
+        'shared import {}: {} loaded={} both_launch={} survives_disable={} '
+        'second_launches={}'.format(
+            'verified' if ok else 'FAILED', shared, shared_loaded,
+            both_launch, shared_survives, second_launches))
+
+
 def main():
     common.setup_path()
     common.parse_flags()
@@ -239,30 +372,51 @@ def main():
         'enable/launch/exit/disable + repeated cycles, reference inspection.'
     )
 
-    with open(sys.argv[1] if len(sys.argv) > 1 else 'lifecycle.json') as fh:
+    path = sys.argv[1] if len(sys.argv) > 1 else 'lifecycle.json'
+    with open(path) as fh:
         entries = json.load(fh)
     cycles = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 
+    # Mode: --case <label> <form> runs one app/form in this fresh process;
+    # --overview runs face-switch and the shared-import check. A fresh process
+    # per case keeps an uploaded app's first use and repeated cycles on a clean
+    # heap -- the old all-in-one run exhausted the heap and failed the later
+    # enables with MemoryError, so the first-use vs repeated-cycle comparison
+    # was never obtained (the issue: "use separate runs where necessary").
+    rest = sys.argv[3:]
+    mode, case_label, case_form = 'overview', None, None
+    i = 0
+    while i < len(rest):
+        if rest[i] == '--case' and i + 2 < len(rest):
+            mode, case_label, case_form = 'case', rest[i + 1], rest[i + 2]
+            i += 3
+        elif rest[i] == '--overview':
+            mode = 'overview'
+            i += 1
+        else:
+            i += 1
+
     wasp, system, face = common.boot_system(tracer)
 
-    face_switch(tracer, system, face)
-
-    for entry in entries:
-        for form in ('frozen', 'uploaded'):
-            spec = entry.get(form)
+    if mode == 'case':
+        entry = next((e for e in entries if e['label'] == case_label), None)
+        if entry is None:
+            tracer.checkpoint('lifecycle:case', status='unavailable',
+                              reason='no lifecycle entry for %s' % case_label)
+        else:
+            spec = entry.get(case_form)
             if not spec:
-                continue
-            run_cycle(tracer, system, face, entry, form, spec, cycles)
+                tracer.checkpoint(
+                    'lifecycle:{}:{}'.format(case_label, case_form),
+                    status='unavailable',
+                    reason='no %s form for %s' % (case_form, case_label))
+            else:
+                run_cycle(tracer, system, face, entry, case_form, spec,
+                          cycles)
+    else:
+        face_switch(tracer, system, face)
+        shared_import_check(tracer, system, face, entries)
 
-    # Top-level upload fallback: the one-dot apps.<name> form must reach the
-    # uploaded .mpy through register()'s ImportError fallback, not a frozen
-    # module. Record the resolved origin as evidence.
-    tracer.note(
-        'fallback check: register("apps.<name>.<L>App") strips "apps." and '
-        'imports the top-level <name>; with only <name>.mpy in apps/ on '
-        'sys.path that is the uploaded bytecode (see workload origin notes).',
-        fallback=True,
-    )
     sys.stdout.flush()
 
 

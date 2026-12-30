@@ -88,13 +88,19 @@ def _new_instance(system, before):
 def _origin(inst):
     """Origin evidence for an instance.
 
-    ``register()`` evicts the module from ``sys.modules`` (wasp.py), so the
-    module object is usually gone by the time we look. Try, in order: the live
-    ``sys.modules`` entry, then the module namespace reached through a method's
-    ``__globals__`` (an uploaded ``.mpy`` reports its on-flash path there; a
-    frozen module has no ``__file__``). ``file=None`` with ``set=uploaded`` is
-    itself evidence the top-level fallback loaded the ``.mpy``: the only
-    top-level ``<name>`` on ``sys.path`` is ``apps/<name>.mpy``.
+    ``type(inst).__module__`` is the authoritative module the class was
+    defined in: a top-level name (``week_clock``) means the uploaded
+    ``apps/<name>.mpy`` top-level fallback loaded it; a dotted
+    ``apps.user.<name>`` means the frozen module did. ``register()`` evicts
+    the module from ``sys.modules`` (wasp.py), so the module object is often
+    gone; we then reach a namespace through a method's ``__globals__``. That
+    walk only accepts a method whose globals belong to the class's own module
+    -- an inherited method's globals point at the *parent* class's module,
+    which is not this instance's origin (an uploaded subclass inheriting a
+    frozen parent would otherwise report the parent's file). ``file=None``
+    with ``set=uploaded`` is itself evidence the fallback loaded the
+    ``.mpy``: the only top-level ``<name>`` on ``sys.path`` is
+    ``apps/<name>.mpy``.
     """
     mod_name = getattr(type(inst), '__module__', None)
     info = {'class_module': mod_name, 'file': None, 'via': None}
@@ -108,6 +114,11 @@ def _origin(inst):
             fn = getattr(type(inst), attr, None)
             glb = getattr(fn, '__globals__', None)
             if not glb:
+                continue
+            # Only a method defined in the class's own module is valid
+            # origin evidence; skip an inherited method whose globals belong
+            # to another module (e.g. a frozen parent of an uploaded subclass).
+            if mod_name and glb.get('__name__') != mod_name:
                 continue
             try:
                 f = glb['__file__']
@@ -390,17 +401,30 @@ def run_capacity(tracer, pool_file):
 def run_reboot(tracer):
     system, face = _boot(tracer)
     launched = 0
+    failed = []
     for inst in list(system.launcher_ring):
         name = getattr(type(inst), 'NAME', 'app')
+        spec = getattr(type(inst), '__module__', '?')
         try:
             _launch(tracer, system, face, inst, name, 'frozen', 'app',
-                    getattr(type(inst), '__module__', '?'), None, 'reboot')
+                    spec, None, 'reboot')
             launched += 1
-        except Exception as exc:  # noqa: BLE001
-            tracer.note('reboot launch failed for {}: {}'.format(
-                name, type(exc).__name__), reboot_failed=name)
-    tracer.note('reboot verified {} launcher apps'.format(launched),
-                reboot_launched=launched)
+        except Exception as exc:  # noqa: BLE001 - classify, never swallow
+            exc_name = type(exc).__name__
+            failed.append(name)
+            # A failed reboot launch is a checkpoint row, not just a note: the
+            # stage view must show it, because a silently skipped or failed
+            # launch is not a success. Emit under heap pressure so a tight heap
+            # cannot drop the row either.
+            _safe_emit(tracer, {
+                'stage': 'app:{}:reboot'.format(name), 'status': 'failed',
+                'app': name, 'form': 'frozen', 'kind': 'app', 'spec': spec,
+                'mpy_bytes': None, 'exception': exc_name,
+                'attempt': 'reboot', 't_ms': 0, 'label': tracer._label,
+            })
+    tracer.note('reboot verified {} launcher apps, {} failed: {}'.format(
+        launched, len(failed), ','.join(failed) if failed else 'none'),
+        reboot_launched=launched, reboot_failed=failed)
 
 
 def run_installed(tracer):
