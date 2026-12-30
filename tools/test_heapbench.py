@@ -760,11 +760,15 @@ def test_integration_reenable_not_failed_by_trace_reference():
     # by that retained reference too; it must complete every cycle.
     #
     # The uploaded case runs the same code against heap-copied bytecode.  On
-    # this constrained baseline an uploaded re-enable can still fail -- from
-    # genuine fragmentation of copying the bytecode each cycle, not from the
-    # trace.  The trace must run to completion and record that honestly: a
-    # failed cycle is a recorded failure, and the retention proxy is still
-    # emitted with the cycles it completed.
+    # this constrained baseline an uploaded re-enable can still fail: copying
+    # the .mpy each cycle plus the probe's own per-cycle instrumentation
+    # fragment the heap below the next import's largest free run.  That is
+    # measurement footprint, not the trace holding a reference -- the frozen
+    # case above rules that out; a lighter probe completes these same cycles,
+    # so the limit is not inherent to uploaded apps.  The trace must run to
+    # completion and record that honestly: a failed cycle is a recorded
+    # failure, and the retention proxy is still emitted with the cycles it
+    # completed.
     def run_case(form):
         fixture_script = _FIXTURE / 'trace_lifecycle.py'
         original = (fixture_script.read_bytes()
