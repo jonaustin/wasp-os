@@ -55,7 +55,7 @@ def test_rows_and_fit(shown):
     app.foreground()
 
     r = rows(shown)
-    assert r['[TIME]'] == '10:12:07'
+    assert r['[TIME]'] == '10:12'
     assert r['[DATE]'] == '2026-12-28'
     assert r['[BATT]'] == '19%'
     assert r['[STEP]'] == '40 steps'
@@ -167,3 +167,50 @@ def test_lifecycle(shown, monkeypatch):
                         property(lambda self: 77))
     app.tick(1)
     assert rows(shown)['[STEP]'] == '77 steps'
+
+
+def test_seconds_change_no_redraw(monkeypatch):
+    """A tick where only seconds changed draws nothing.
+
+    A tick where the minute changed redraws the time row.
+    """
+    now = list(NOW)
+    monkeypatch.setattr(wasp.watch.rtc, 'get_localtime', lambda: tuple(now))
+    monkeypatch.setattr(type(wasp.watch.accel), 'steps',
+                        property(lambda self: 40))
+    monkeypatch.setattr(wasp.watch.battery, 'charging', lambda: False)
+    monkeypatch.setattr(wasp.watch.battery, 'level', lambda: 19)
+    monkeypatch.setattr(wasp.watch, 'bluetooth', lambda on=None: True)
+    monkeypatch.setattr(wasp.watch, 'connected', lambda: True)
+    monkeypatch.setattr(wasp.system, 'weatherinfo', {})
+    monkeypatch.setattr(wasp.system, 'units', 'Metric')
+    monkeypatch.setattr(wasp.system, 'notifications', {})
+
+    recorded = []
+    draw = wasp.watch.drawable
+    string = draw.string
+
+    def record(s, x, y, width=None, *args, **kwargs):
+        recorded.append((s, y, draw.bounding_box(s)[0]))
+        string(s, x, y, width, *args, **kwargs)
+    monkeypatch.setattr(draw, 'string', record)
+
+    app = TerminalApp()
+    app.foreground()
+    # The face drew the initial rows
+    assert '[TIME]' in rows(recorded)
+    assert rows(recorded)['[TIME]'] == '10:12'
+
+    # A tick where only seconds changed: no new output
+    recorded.clear()
+    now[5] = 8  # seconds 7→8
+    app.tick(1)
+    assert len(recorded) == 0  # nothing drew
+
+    # A tick where the minute changed: the time row is redrawn
+    recorded.clear()
+    now[4] = 13  # minute 12→13
+    app.tick(1)
+    r = rows(recorded)
+    assert '[TIME]' in r
+    assert r['[TIME]'] == '10:13'

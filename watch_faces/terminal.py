@@ -99,7 +99,7 @@ class TerminalApp():
             lines.append(('[1]+ Notify', hi, '', hi))
         lines.append((PROMPT1, lo, '', lo))
         lines.append(('[TIME]', hi,
-                      '{:02d}:{:02d}:{:02d}'.format(now[3], now[4], now[5]),
+                      '{:02d}:{:02d}'.format(now[3], now[4]),
                       GREEN))
         lines.append(('[DATE]', hi,
                       '{:04d}-{:02d}-{:02d}'.format(now[0], now[1], now[2]),
