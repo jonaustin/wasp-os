@@ -622,6 +622,40 @@ watch in :ref:`OTA update mode<OTA update mode>` and prints the
 ``wasptool ota`` command to try again; :ref:`Troubleshooting` covers the rest
 (see also :ref:`wasptool<Main OS wasptool>`).
 
+After a successful install the watch is asked about uploads the new firmware
+now has built in. An app or watch face uploaded before it was built into
+``wasp.toml`` is still in ``/flash/apps`` and the saved settings still name
+it: a watch face keeps running the old copy, while an app that is turned on
+already runs the built-in copy after the restart. The script waits for the
+watch to restart and asks:
+
+.. code-block:: text
+
+    Installed. These uploads are now built in:
+      terminal       in use as your watch face
+      game_of_life   off
+
+    Switch to the built-in versions and delete the uploads? [Y/n]
+
+Answering yes saves the built-in copies of the watch face in use and of the
+turned-on apps, deletes those uploads and nothing else, restarts the watch and
+shows what it is using, with the RAM they give back:
+
+.. code-block:: text
+
+    Watch face   terminal (built in)
+    Deleted      terminal, game_of_life
+    RAM free     12 KB
+
+Nothing changes if you answer no, if there is no terminal to ask on, or if
+nothing on the watch is now built in; ``--yes`` answers the question, and
+``--build-only`` never contacts the watch at all. This step is
+``wasptool app switch``, run by whichever ``wasptool`` has the ``app``
+commands: the one on your ``PATH``, or this checkout's copy through ``uv``,
+whose environment goes under ``build-pinetime/``. If the watch cannot be
+reached, the script says the firmware is installed but this step was not done,
+and prints the command that runs only it.
+
 To run the simulator and its test suite (no Arm toolchain needed):
 
 .. code-block:: sh

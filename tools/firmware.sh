@@ -6,11 +6,15 @@
 #   tools/firmware.sh --build-only build and show the summary
 #   tools/firmware.sh --yes        build and install without asking
 #
+# After a successful install it asks the watch to move any app or watch face
+# it has as an upload and the new firmware now has built in to the built-in
+# copy, and to delete the upload ("wasptool app switch").
+#
 # It needs Docker for the build and wasptool for the install, nothing else:
 # the Arm toolchain lives in the image built from tools/firmware.Dockerfile.
 # Run it from any directory; every path is resolved from the checkout this
 # script sits in, which it never writes to (the build happens on a copy, in
-# the container).
+# the container, and the wasptool environment goes under build-pinetime/).
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -31,6 +35,11 @@ Usage: tools/firmware.sh [--build-only] [--yes]
 The build runs in Docker (tools/firmware.Dockerfile); the install needs
 wasptool. The package is left in build-pinetime/ and the full compiler
 output in build-pinetime/build.log.
+
+After the install, any app or watch face the watch has as an upload and the
+firmware now has built in is moved to the built-in copy and the upload is
+deleted; --yes answers that question too, and the watch is not contacted at
+all with --build-only.
 EOF
 }
 
@@ -196,4 +205,53 @@ else
     echo 'Try again with:' >&2
     printf '  wasptool ota %q\n' "$packagepath" >&2
     exit 1
+fi
+
+# The uploads that are now built in. This step needs a wasptool with the
+# "app" commands, which a wasptool installed from PyPI before them does not
+# have, so the copy in this checkout is run instead; its environment goes
+# under build-pinetime/, never into the checkout.
+switch_tool=
+if wasptool app switch --help >/dev/null 2>&1; then
+    switch_tool=wasptool
+elif command -v uv >/dev/null 2>&1; then
+    switch_tool=uv
+fi
+
+switch_step() {
+    if [ "$switch_tool" = uv ]; then
+        UV_PROJECT_ENVIRONMENT=$outdir/wasptool \
+            uv run --frozen --project "$repo/tools/wasptool" wasptool \
+            app switch "$@"
+    else
+        wasptool app switch "$@"
+    fi
+}
+
+switch_status=0
+if [ -z "$switch_tool" ]; then
+    echo 'Moving uploads to the built-in copies needs a wasptool with the' >&2
+    echo 'app commands: install the one in this checkout with:' >&2
+    printf '  uv tool install %q\n' "$repo/tools/wasptool" >&2
+else
+    if [ $install_yes -eq 1 ]; then
+        switch_step --yes || switch_status=1
+    else
+        switch_step || switch_status=1
+    fi
+    if [ $switch_status -ne 0 ]; then
+        # The install worked: say so, and how to do this part again
+        echo 'The firmware is installed, but this step was not done.' >&2
+        echo 'Run just this step with:' >&2
+        printf '  ' >&2
+        if [ "$switch_tool" = uv ]; then
+            printf 'UV_PROJECT_ENVIRONMENT=%q uv run --frozen --project %q ' \
+                "$outdir/wasptool" "$repo/tools/wasptool" >&2
+        fi
+        printf 'wasptool app switch' >&2
+        if [ $install_yes -eq 1 ]; then
+            printf ' --yes' >&2
+        fi
+        echo >&2
+    fi
 fi

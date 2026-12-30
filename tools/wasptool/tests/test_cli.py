@@ -443,3 +443,63 @@ def test_alarm_unset_checks_the_time(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(['alarm', 'unset', '7:75'])
     assert e.value.code == 2 and 'not a time of day' in capsys.readouterr().err
+
+
+def test_app_switch_command_is_there():
+    # The subcommand exists and takes --yes; without a watch it says so
+    parser = cli.parser()
+    args = parser.parse_args(['app', 'switch', '--yes'])
+    assert args.action == 'switch' and args.yes
+    assert not parser.parse_args(['app', 'switch']).yes
+
+
+def test_wait_for_watch_waits_for_the_watch(monkeypatch):
+    import asyncio
+    from wasptool import ble
+    attempts = []
+
+    async def connect(target, retries, timeout):
+        attempts.append(target)
+        if len(attempts) < 3:
+            raise ble.NotFound('Cannot find a wasp-os watch')
+        return 'console'
+    monkeypatch.setattr(ble, 'connect', connect)
+    monkeypatch.setattr(cli.asyncio, 'sleep', _no_sleep)
+    assert asyncio.run(cli._wait_for_watch('x', 1, 1.0)) == 'console'
+    assert attempts == ['x'] * 3
+
+    async def never(target, retries, timeout):
+        raise ble.NotFound('Cannot find a wasp-os watch')
+    monkeypatch.setattr(ble, 'connect', never)
+    with pytest.raises(ble.NotFound):
+        asyncio.run(cli._wait_for_watch('x', 1, 1.0, wait=0))
+
+
+def test_switch_console_pins_the_watch(monkeypatch):
+    """The switch talks to the watch it found, not another one in range."""
+    import asyncio
+    import types
+    console = types.SimpleNamespace(address='DD:ED:1A:F1:F1:7A',
+                                    connected=False)
+    entered = []
+
+    async def wait_for_watch(target, retries, timeout, wait):
+        return console
+
+    class Repl:
+        def __init__(self, stream):
+            pass
+
+        async def enter(self):
+            entered.append('enter')
+
+    args = types.SimpleNamespace(device=None, retries=1, timeout=1.0,
+                                 verbose=False)
+    monkeypatch.setattr(cli, '_wait_for_watch', wait_for_watch)
+    monkeypatch.setattr(cli, 'Repl', Repl)
+
+    async def go():
+        async with cli._switch_console(args):
+            assert args.device == 'DD:ED:1A:F1:F1:7A'
+    asyncio.run(go())
+    assert entered == ['enter']

@@ -43,6 +43,7 @@ wasptool gallery add photo.jpg      # put an image in the Gallery app, cropped t
 wasptool gallery                    # the images ("remove NAME" takes one out)
 wasptool app                        # the apps and watch faces, built in or uploaded
 wasptool app push myapp.py          # compile, upload and turn on an app or a face
+wasptool app switch                 # move uploads the firmware now has built in to those copies
 wasptool push apps/snake.py         # copy a file to the watch
 wasptool pull alarms.txt            # and back
 wasptool eval "print(wasp.watch.battery.voltage_mv())"
@@ -72,11 +73,16 @@ directory and turns it on, replacing any loaded copy; a file under a
 override that. `wasptool app on` and `off` turn an app on and off, like the
 Software app does, and the choice survives a restart; `wasptool app rm` turns
 an uploaded app or face off and deletes the file, and refuses for one that is
-only built in.
+only built in. `wasptool app switch` is the other way round: for every upload
+the firmware now running has built in, it moves the saved watch face and the
+`apps` setting to the built-in copies, deletes the uploads, restarts the watch
+and shows what it is using. It asks first unless `--yes` is given. `tools/firmware.sh`
+runs it after an install.
 
 The compiler is looked for at `--mpy-cross`, then in this repository's
 `micropython/mpy-cross/build`, then on your `PATH`. An uploaded app that is
-also built in reverts to the built-in copy after a restart.
+also built in reverts to the built-in copy after a restart; a watch face does
+not, which is what `app switch` is for.
 
 ### Going back to an old build
 

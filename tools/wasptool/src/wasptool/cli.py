@@ -2,6 +2,7 @@
 """The wasptool command."""
 
 import argparse
+import ast
 import asyncio
 import contextlib
 import io
@@ -56,6 +57,65 @@ async def session(args, resume=True):
             await watch.resume(repl)
     finally:
         await console.close()
+
+
+# How long to wait for the watch after an install or a restart
+WATCH_WAIT = 180
+
+
+async def _wait_for_watch(target, retries, timeout, wait=WATCH_WAIT):
+    """A console on the watch, waiting for it to come back if it is still
+    restarting, as one that has just been updated or reset is.
+
+    ble.connect retries the connection but not the search, and a watch that
+    has just restarted is not advertising yet.
+    """
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return await ble.connect(target, retries, timeout)
+        except (ble.NotFound, ConnectionError, TimeoutError, OSError,
+                BleakError):
+            if time.monotonic() >= deadline:
+                raise
+            await asyncio.sleep(2)
+
+
+@contextlib.asynccontextmanager
+async def _switch_console(args, wait=WATCH_WAIT):
+    """The raw REPL on the watch, pinned to it once found.
+
+    Not session(): the watch is restarted inside, and a dead connection must
+    not be resumed.
+    """
+    console = await _wait_for_watch(args.device, args.retries, args.timeout,
+                                    wait)
+    args.device = args.device or console.address
+    if args.verbose:
+        console.echo = lambda d: print(f'<<< {d!r}', file=sys.stderr)
+    repl = Repl(console)
+    await repl.enter()
+    try:
+        yield repl
+    finally:
+        # A watch left in the raw REPL ignores Gadgetbridge
+        if console.connected:
+            with contextlib.suppress(BleakError, OSError):
+                await repl.leave()
+            await console.close()
+
+
+def _ask_switch():
+    """The answer to the switch question, or None with no one to ask."""
+    if not sys.stdin.isatty():
+        return None
+    try:
+        answer = input('Switch to the built-in versions and delete the '
+                       'uploads? [Y/n] ').strip().lower()
+    except EOFError:
+        # Ctrl-D is not a yes
+        return False
+    return answer in ('', 'y', 'yes')
 
 
 def _duration(secs):
@@ -301,6 +361,26 @@ async def cmd_gallery(args):
     print('\n'.join(names) if names else 'The gallery is empty.')
 
 
+async def cmd_app_switch(args):
+    """Move uploads the firmware now has built in to the built-in copies."""
+    async with _switch_console(args) as repl:
+        cat = await apps.catalog(repl)
+        result = await apps.switch_to_builtins(repl, cat, yes=args.yes,
+                                               ask=_ask_switch)
+    if result is None:
+        return
+    face, ram = None, None
+    try:
+        # The watch has restarted: read back what it is using now
+        async with _switch_console(args) as repl:
+            face, ram = ast.literal_eval(await repl.exec(apps.SWITCH_STATE))
+    except (ble.NotFound, ConnectionError, TimeoutError, OSError,
+            BleakError, ReplError):
+        # It has restarted, so it may not be back yet: say what is known
+        pass
+    print(apps.switch_report(result, face, ram))
+
+
 async def cmd_app(args):
     if args.action == 'push':
         name, data, mpy_version = apps.read_and_compile(args.file,
@@ -314,6 +394,9 @@ async def cmd_app(args):
                 repl, data, name, is_face,
                 progress_bar(f'{args.file} -> apps/{name}.mpy'))
         print(result)
+        return
+    if args.action == 'switch':
+        await cmd_app_switch(args)
         return
     async with session(args) as repl:
         if args.action == 'list':
@@ -741,6 +824,18 @@ def parser():
                                       'is only built in cannot be removed.',
                           parents=[common])
     a.add_argument('name')
+    a = appsub.add_parser(
+        'switch',
+        help='move uploads the firmware now has built in to those copies',
+        description='For every app or watch face uploaded to the watch that '
+                    'the firmware now running has built in: move the saved '
+                    'face and the apps setting to the built-in copies, '
+                    'delete the uploads, restart the watch and show what it '
+                    'is using. Nothing changes without asking, unless --yes '
+                    'is given. tools/firmware.sh runs this after an install.',
+        parents=[common])
+    a.add_argument('--yes', action='store_true',
+                   help='switch without asking')
 
     command('console', cmd_console, 'open a MicroPython prompt on the watch')
 

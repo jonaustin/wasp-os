@@ -157,6 +157,13 @@ RELEASE = 'import os\nprint(os.uname().release)\n'
 
 RAM = 'import gc\ngc.collect()\nprint(gc.mem_free())\n'
 
+# What the watch uses after a switch and a restart: the saved face and how
+# much RAM the deleted uploads have given back.
+SWITCH_STATE = (
+    'import wasp\nimport gc\ngc.collect()\n'
+    "print(repr([wasp.system._settings.get('face'), gc.mem_free()]))\n"
+)
+
 DIR_SETUP = (
     'import os\n'
     '_up = []\n'
@@ -235,8 +242,23 @@ class Catalog:
                          or class_name(name) == self.face_class
                          or name == self.face_setting_stem)))
 
-    def path(self, name):
-        """The module to register a name from: the upload, if there is one."""
+    def builtin_module(self, name):
+        """The module the firmware now running has for a name.
+
+        Not path(): an upload of the same name is loaded in its place, which
+        is what moving to the built-in copy is meant to get away from.
+        """
+        if name in self.software:
+            return self.software[name]
+        if name in self.faces:
+            return self.faces[name][0]
+        raise AppsError(f'{name} is not built in')
+
+    def path(self, name, builtin=False):
+        """The module to register a name from: the upload, if there is one,
+        or the built-in copy when builtin is set."""
+        if builtin:
+            return self.builtin_module(name)
         if name in self.uploaded:
             return f'apps.{name}'
         if name in self.software:
@@ -366,14 +388,14 @@ def _drop_snippet(cls):
     )
 
 
-async def enable_app(repl, cat, name):
+async def enable_app(repl, cat, name, builtin=False):
     """Register an app and keep it on, replacing any loaded copy.
 
     Raises AppsError, leaving the app off and unsaved, if it does not
     load: the uploaded file stays for a second try.
     """
     cls = class_name(name)
-    path = f'{cat.path(name)}.{cls}'
+    path = f'{cat.path(name, builtin)}.{cls}'
     entries = cat.entries(drop=cls)
     was_on = cls in cat.ring or any(
         e.endswith('.' + cls) for e in cat.apps_setting or ())
@@ -393,14 +415,14 @@ async def enable_app(repl, cat, name):
                     f'wasp.system.save_settings(apps={entries + [path]!r})\n')
 
 
-async def enable_face(repl, cat, name):
+async def enable_face(repl, cat, name, builtin=False):
     """Register a face and make it the watch face.
 
     Raises AppsError, leaving the current face in place, if it does not
     load: the watch is never left without a face.
     """
     cls = class_name(name)
-    path = f'{cat.path(name)}.{cls}'
+    path = f'{cat.path(name, builtin)}.{cls}'
     out = await repl.exec(
         'import wasp\n'
         '_o = wasp.system.quick_ring[0]\n'
@@ -493,6 +515,141 @@ async def remove(repl, cat, name, is_face):
         '    except OSError:\n'
         '        pass\n'
         'del _f\n')
+
+
+def builtin_uploads(cat):
+    """(name, is_face) for every upload the firmware now running has built
+    in, sorted by name.
+
+    The registry is the one the watch reports, so this is what the firmware
+    just installed has, not what the host built. An upload that is not built
+    in is not here, and so is never changed or deleted.
+    """
+    out = [(name, name in cat.faces)
+           for name in cat.uploaded
+           if name in cat.software or name in cat.faces]
+    return sorted(out)
+
+
+def switch_state(cat, name, is_face):
+    """What an upload is doing now, for the question."""
+    if is_face:
+        return ('in use as your watch face'
+                if class_name(name) == cat.face_class
+                else 'not the watch face')
+    cls = class_name(name)
+    return 'on' if (cls in cat.ring
+                    or any(e.endswith('.' + cls)
+                           for e in cat.apps_setting or ())) else 'off'
+
+
+def switch_prompt(cat, matches):
+    """The question, at most 80 columns wide."""
+    width = max(15, max(len(name) for name, _ in matches) + 2)
+    lines = ['Installed. These uploads are now built in:']
+    for name, is_face in matches:
+        lines.append(f'  {name:<{width}}{switch_state(cat, name, is_face)}')
+    return '\n'.join(lines)
+
+
+def switched_entries(cat, names):
+    """(the apps setting, whether it differs from what is saved)
+
+    Every entry naming an upload that is now built in names its built-in
+    module instead, in the same place, so each app stays on or off as it
+    was. A setting that was never saved stays unsaved: there is nothing to
+    change in what the firmware will load at the restart.
+    """
+    entries = []
+    for entry in cat.entries():
+        head, _, cls = entry.rpartition('.')
+        module, _, stem = head.rpartition('.')
+        if module == 'apps' and stem in names:
+            entry = f'{cat.builtin_module(stem)}.{cls}'
+        if entry not in entries:
+            entries.append(entry)
+    if cat.apps_setting is None:
+        # Never saved: what the firmware loads at the restart is what the
+        # registry has, so there is nothing to pin the setting down with
+        return entries, False
+    return entries, entries != list(cat.apps_setting)
+
+
+def stem_of_class(cat, cls):
+    """The name of the built-in face that is this class, if there is one."""
+    for name, (_, label) in cat.faces.items():
+        if label.replace(' ', '') + 'App' == cls:
+            return name
+    return None
+
+
+class Switched:
+    """What a switch did, for the report after the restart."""
+
+    def __init__(self, deleted, face):
+        self.deleted = list(deleted)
+        self.face = face
+
+
+async def switch_to_builtins(repl, cat, yes=False, ask=None):
+    """Move to the built-in copies of the uploads that are now built in.
+
+    Returns a Switched and restarts the watch, or None when there is
+    nothing to do or nothing was changed. The settings are moved and saved
+    before any file goes, so a built-in face that does not load leaves the
+    uploads the watch is using in place.
+    """
+    matches = builtin_uploads(cat)
+    if not matches:
+        return None
+    print(switch_prompt(cat, matches))
+    if not yes:
+        answer = ask() if ask else None
+        if answer is None:
+            print('Not switching: there is no terminal to ask on. Run '
+                  '"wasptool app switch --yes" to switch anyway')
+            return None
+        if not answer:
+            print('The watch keeps using the uploads.')
+            return None
+    names = [name for name, _ in matches]
+    face = cat.face_setting_stem
+    if face in names:
+        # The built-in copy of the face in use, saved before anything goes
+        await enable_face(repl, cat, face, builtin=True)
+    else:
+        face = stem_of_class(cat, cat.face_class) or face
+    entries, changed = switched_entries(cat, names)
+    if changed:
+        await repl.exec('import wasp\n'
+                        f'wasp.system.save_settings(apps={entries!r})\n')
+    for name in names:
+        await repl.exec(
+            'import os\n'
+            f'for _f in ("apps/{name}.mpy", "apps/{name}.py"):\n'
+            '    try:\n'
+            '        os.remove(_f)\n'
+            '    except OSError:\n'
+            '        pass\n'
+            'del _f\n')
+    await watch.reset(repl)
+    return Switched(names, face)
+
+
+def switch_report(result, face_path, ram):
+    """What the watch is using now, at most 80 columns wide."""
+    stem = result.face
+    if face_path:
+        module = face_path[:face_path.rindex('.')]
+        stem = module[module.rindex('.') + 1:]
+    face = stem or result.face or 'unknown'
+    lines = [f'{"Watch face":<13}{face} (built in)',
+             f'{"Deleted":<13}{", ".join(result.deleted)}',
+             f'{"RAM free":<13}'
+             + ('n/a' if ram is None else f'{ram // 1024} KB')]
+    if ram is None:
+        lines.append('The watch has not been reached again.')
+    return '\n'.join(lines)
 
 
 async def push(repl, data, name, is_face, progress=None):
