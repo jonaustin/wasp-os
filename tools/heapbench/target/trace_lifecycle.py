@@ -71,25 +71,56 @@ def _parent_attrs(pkg_name, mod_name):
     return getattr(pkg, leaf, None) is not None
 
 
+def _new_instance(system, before):
+    """The ring member ``register`` added (the one not in ``before``).
+
+    A helper rather than an inline loop: its loop variable is local to the
+    call, so it cannot outlive the call and keep the instance -- and, for an
+    uploaded ``.mpy``, its bytecode -- alive across cycles. A lingering
+    reference would fail the next cycle's re-import with ``MemoryError``, a
+    trace artifact rather than OS behaviour.
+    """
+    for candidate in list(system.launcher_ring) + list(system.quick_ring):
+        if id(candidate) not in before:
+            return candidate
+    return None
+
+
+def _remove_from_ring(system, inst):
+    """Remove ``inst`` from either ring, as the Software app's disable does.
+
+    Index-based so no loop variable retains ``inst``; the caller drops its own
+    reference afterwards, leaving only OS references (if any) to the instance.
+    """
+    for ring in (system.launcher_ring, system.quick_ring):
+        for idx in range(len(ring)):
+            if ring[idx] is inst:
+                ring.pop(idx)
+                return True
+    return False
+
+
 def inspect(system, inst, mod_name, form, phase):
     """Record what still references ``inst``/its module after a disable.
 
-    Returns a findings dict; the caller emits it as a note. Known facts (ring,
-    sys.modules, parent attribute, callback holder) are reported as found; the
-    free-heap proxy is the measurable signal that sits behind the "callbacks or
-    retention keep it alive" hypothesis. Callbacks are inspected directly (the
-    manager's ``_alarms`` queue), so a retained callback is a known reference,
-    not a hypothesis; the hypothesis only survives for a holder this target
-    does not model.
+    Returns a findings dict; the caller emits it as a note and measures
+    ``free_after_collect`` after dropping its own reference, so the free-heap
+    proxy reflects OS retention rather than the trace's bookkeeping. Known
+    facts (ring, sys.modules, parent attribute, callback holder) are reported
+    as found; the free-heap proxy is the measurable signal behind the
+    "callbacks or retention keep it alive" hypothesis. Callbacks are inspected
+    directly (the manager's ``_alarms`` queue), so a retained callback is a
+    known reference, not a hypothesis; the hypothesis only survives for a
+    holder this target does not model.
     """
     findings = {
         'kind': 'note',
         'text': 'references after {} ({})'.format(phase, form),
         'phase': phase,
         'form': form,
+        'module': mod_name,
         'in_ring': _ring_has(system, inst),
         'module_in_sys_modules': mod_name in sys.modules,
-        'free_after_collect': common.free_after_collect(),
     }
     # Callback holder the manager's tick processes: _alarms holds (time,
     # action) pairs queued by set_alarm. An action bound to this app keeps it
@@ -120,11 +151,22 @@ def inspect(system, inst, mod_name, form, phase):
 
 
 def run_cycle(tracer, system, face, entry, form, spec, cycles):
-    """Enable/launch/exit/disable ``spec`` ``cycles`` times; inspect each."""
-    label = entry['label']
-    mod_name = spec[:spec.rindex('.')]
-    pre_enable = common.free_after_collect()
+    """Enable/launch/exit/disable ``spec`` ``cycles`` times; inspect each.
 
+    The trace holds no reference to the instance between cycles: it finds the
+    new ring member through a helper, removes it through an index-based
+    helper, and drops its local reference (plus a ``gc.collect()``) before
+    measuring free heap or starting the next cycle. For an uploaded app this
+    matters: a lingering reference would retain the previous cycle's ``.mpy``
+    bytecode and fail the next cycle's re-import with ``MemoryError`` -- a
+    trace artifact, not OS behaviour. The loop breaks (rather than returns) on
+    a failed cycle and the retention proxy is emitted afterwards, so partial
+    evidence is not lost.
+    """
+    label = entry['label']
+    pre_enable = common.free_after_collect()
+    completed = 0
+    inst = None
     for n in range(1, cycles + 1):
         attempt = 'first' if n == 1 else 'cycle{}'.format(n)
 
@@ -139,11 +181,7 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
             system.register(spec)
         except Exception as exc:  # noqa: BLE001
             exc_name = type(exc).__name__
-        inst = None
-        for a in list(system.launcher_ring) + list(system.quick_ring):
-            if id(a) not in before:
-                inst = a
-                break
+        inst = _new_instance(system, before)
         if exc_name is not None or inst is None:
             tracer.checkpoint(
                 'lifecycle:{}:{}:enable'.format(label, attempt),
@@ -155,11 +193,17 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
                 'not a success'.format(label, form, exc_name or 'NotInRing'),
                 app=label, form=form,
             )
-            return
+            break
+        # Module name for the sys.modules / parent-attribute check. For an
+        # uploaded spec, register()'s top-level fallback imports the bare name
+        # (the uploaded apps/<name>.mpy), not apps.<name>, so derive it from
+        # the class that actually loaded rather than from the spec string.
+        mod_name = getattr(type(inst), '__module__', None) \
+            or spec[:spec.rindex('.')]
         tracer.checkpoint(
             'lifecycle:{}:{}:enable'.format(label, attempt),
             sample_low=False, status='ok', app=label, form=form,
-            attempt=attempt, spec=spec,
+            attempt=attempt, spec=spec, module=mod_name,
         )
 
         # Top-level upload fallback proof: for the uploaded form the class's
@@ -195,7 +239,7 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
                 exception=type(exc).__name__,
             )
             system.switch(face)
-            return
+            break
 
         # exit (background) -- switch back to the face
         try:
@@ -211,41 +255,41 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
                 status='failed', app=label, form=form, attempt=attempt,
                 exception=type(exc).__name__,
             )
-            return
+            break
 
         # disable: remove from the ring exactly as the Software app does
-        removed = False
-        for a in list(system.launcher_ring):
-            if a is inst:
-                system.launcher_ring.remove(a)
-                removed = True
-                break
-        if not removed:
-            for a in list(system.quick_ring):
-                if a is inst:
-                    system.quick_ring.remove(a)
-                    removed = True
-                    break
+        removed = _remove_from_ring(system, inst)
+        findings = inspect(system, inst, mod_name, form,
+                           '{}:{}'.format(label, attempt))
+        # Drop every trace reference to the instance before measuring, so the
+        # free-heap proxy reflects OS retention and the next cycle starts on a
+        # clean heap (an uploaded app's re-import is not failed by the trace
+        # still holding the previous cycle's bytecode).
+        inst = None
         gc.collect()
+        findings['free_after_collect'] = common.free_after_collect()
         tracer.checkpoint(
             'lifecycle:{}:{}:disable'.format(label, attempt),
             sample_low=False, status='ok' if removed else 'failed',
             app=label, form=form, attempt=attempt, removed=removed,
         )
-        tracer.note(**inspect(system, inst, mod_name, form,
-                              '{}:{}'.format(label, attempt)))
-        # release our own reference so the proxy measures the OS, not the trace
-        del inst
+        tracer.note(**findings)
+        completed = n
 
+    # Retention proxy: emitted after the last cycle and after a failed cycle
+    # (the loop breaks instead of returning), so partial evidence is not lost.
+    # A failed cycle may still hold the instance, so drop it before measuring.
+    inst = None
     post = common.free_after_collect()
     tracer.note(
-        'retention proxy {} {}: free before enable {} after {} cycles {}; '
+        'retention proxy {} {}: free before enable {} after {} of {} cycles; '
         'delta {} B ({})'.format(
-            label, form, pre_enable, cycles, post, pre_enable - post,
+            label, form, pre_enable, completed, cycles, post,
+            pre_enable - post,
             'nothing retained' if abs(pre_enable - post) < 64
             else 'heap did not return -- inspect the references above'),
         app=label, form=form, retention_proxy=True,
-        free_before=pre_enable, free_after=post,
+        free_before=pre_enable, free_after=post, cycles_completed=completed,
     )
 
 

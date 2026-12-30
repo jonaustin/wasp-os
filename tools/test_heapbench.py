@@ -574,6 +574,36 @@ def test_lifecycle_and_bench_run_fresh_process_per_case():
     assert 'lifecycle_%s_%s.json' in bench
 
 
+def test_lifecycle_releases_instance_between_cycles():
+    src = _target_src('trace_lifecycle.py')
+    # The trace must not hold the app instance across cycles.  A lingering
+    # reference retained an uploaded app's .mpy bytecode and failed the next
+    # cycle's re-import with MemoryError -- a trace artifact, not OS
+    # behaviour, which made the uploaded repeated-cycle comparison useless.
+    # New ring members are found and removed through helpers whose loop
+    # variables cannot outlive the call.
+    assert 'def _new_instance' in src
+    assert 'def _remove_from_ring' in src
+    assert '_new_instance(system, before)' in src
+    assert '_remove_from_ring(system, inst)' in src
+    # The local reference is dropped (with a collect) before free heap is
+    # measured, so the retention proxy reflects OS retention, not the trace's
+    # own bookkeeping.
+    assert 'inst = None' in src
+    assert 'gc.collect()' in src
+    # A failed cycle breaks (rather than returns) so the retention proxy --
+    # carrying the number of cycles actually completed -- is still emitted.
+    assert 'cycles_completed' in src
+    # The sys.modules / parent-attribute check uses the module the class
+    # actually loaded from: register()'s top-level fallback imports the bare
+    # name for an uploaded app, not apps.<name>, so the spec string would test
+    # a key that never exists.
+    assert "getattr(type(inst), '__module__'" in src
+    # The old leaking pattern -- an explicit for-loop binding the instance to
+    # a function-scoped name that outlived the loop -- is gone.
+    assert 'for a in list(system.launcher_ring)' not in src
+
+
 def test_workload_origin_rejects_inherited_module_globals():
     src = _target_src('workload.py')
     # _origin only accepts a method whose globals belong to the class's own
@@ -712,3 +742,88 @@ def test_integration_32bit_launches_terminal_and_life():
         probe.unlink(missing_ok=True)
     assert result.returncode == 0, result.stderr
     assert 'INTEGRATION_OK' in result.stdout
+
+
+@pytest.mark.skipif(not _INTEGRATION_READY,
+                    reason='heapbench 32-bit target build, fixture or docker '
+                           'not present; run tools/heapbench/bench.py first')
+def test_integration_reenable_not_failed_by_trace_reference():
+    # The trace must not hold the app instance across cycles.  Before the fix
+    # a function-scoped loop variable retained it (and, for an uploaded app,
+    # its .mpy bytecode), so a re-enable failed with MemoryError though the
+    # ring was empty -- a trace artifact, not OS behaviour.
+    #
+    # The frozen case is the direct proof the trace releases its reference:
+    # frozen and uploaded share run_cycle's reference handling, and a frozen
+    # app's bytecode lives in the image, so its per-cycle cost is only objects.
+    # If the trace still held the instance the frozen re-enable would be failed
+    # by that retained reference too; it must complete every cycle.
+    #
+    # The uploaded case runs the same code against heap-copied bytecode.  On
+    # this constrained baseline an uploaded re-enable can still fail -- from
+    # genuine fragmentation of copying the bytecode each cycle, not from the
+    # trace.  The trace must run to completion and record that honestly: a
+    # failed cycle is a recorded failure, and the retention proxy is still
+    # emitted with the cycles it completed.
+    def run_case(form):
+        fixture_script = _FIXTURE / 'trace_lifecycle.py'
+        original = (fixture_script.read_bytes()
+                    if fixture_script.exists() else None)
+        shutil.copy(HEAPBENCH / 'target' / 'trace_lifecycle.py',
+                    fixture_script)
+        try:
+            return subprocess.run(
+                ['docker', 'run', '--rm', '--platform', 'linux/amd64',
+                 '-v', str(REPO / 'build-heapbench') + ':/build',
+                 '--user', '%d:%d' % (os.getuid(), os.getgid()),
+                 '-e', 'HOME=/tmp', 'wasp-heapbench-target:latest',
+                 'bash', '-c',
+                 'cd /build/fixture && /build/%s/micropython -X heapsize=%d '
+                 'trace_lifecycle.py lifecycle.json 3 --case stopwatch %s'
+                 % (_OUT.name, _heap_limit(), form)],
+                capture_output=True, text=True, timeout=300)
+        finally:
+            if original is not None:
+                fixture_script.write_bytes(original)
+
+    def trace_records(result):
+        out = []
+        for line in result.stdout.splitlines():
+            line = line.strip()
+            if not line.startswith('{'):
+                continue
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    # Frozen: every enable cycle must succeed.  This is the regression test for
+    # the trace holding a reference -- the shared code path would fail it too.
+    frozen = run_case('frozen')
+    assert frozen.returncode == 0, frozen.stderr
+    f_en = [r for r in trace_records(frozen)
+            if str(r.get('stage', '')).endswith(':enable')]
+    assert len(f_en) == 3, (
+        'frozen: expected 3 enable cycles, got %d; trace:\n%s'
+        % (len(f_en), frozen.stdout))
+    bad = [e for e in f_en if e.get('status') != 'ok']
+    assert not bad, (
+        'frozen re-enable failed -- the trace holds a reference across '
+        'cycles: %s' % [(e.get('stage'), e.get('exception')) for e in bad])
+
+    # Uploaded: same trace code, heap-copied bytecode.  It must run to
+    # completion and record each cycle honestly; the retention proxy is emitted
+    # even when a cycle failed, carrying the cycles actually completed.
+    up = run_case('uploaded')
+    assert up.returncode == 0, up.stderr
+    u_recs = trace_records(up)
+    u_en = [r for r in u_recs
+            if str(r.get('stage', '')).endswith(':enable')]
+    assert u_en, 'uploaded: no enable checkpoints; trace:\n%s' % up.stdout
+    assert all(e.get('status') in ('ok', 'failed') for e in u_en), (
+        'uploaded: an enable cycle was neither ok nor recorded as failed')
+    proxy = [r for r in u_recs if r.get('retention_proxy')]
+    assert proxy, 'uploaded: retention proxy not emitted'
+    assert 'cycles_completed' in proxy[0], (
+        'uploaded: retention proxy lacks cycles_completed')

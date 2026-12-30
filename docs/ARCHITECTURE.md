@@ -113,9 +113,11 @@ exceeds its frozen row by roughly the ``.mpy`` size; the watch, having no
 read-only-mapped flash, always takes that path.
 
 Each row is *retained* bytes, not peak: free bytes before the load minus free
-bytes after it settles, so transient allocations are not counted. The capacity
-view separately reports the *largest contiguous free block*, because a large
-allocation can fail on a fragmented heap even when total free looks sufficient.
+bytes after it settles, so transient allocations are not counted. The stage
+view reports each checkpoint's *largest contiguous free GC run* (``Largest B``),
+because a large allocation can fail on a fragmented heap even when total free
+looks sufficient; the capacity view records, per set, the first app to hit such
+a limit.
 These are emulator values, not the watch's: its drivers, 8 KB C stack and
 native-code layout (frozen with ``-march=armv7m``,
 ``wasp/boards/nrf52832/common.mk``; native function data tracked,
