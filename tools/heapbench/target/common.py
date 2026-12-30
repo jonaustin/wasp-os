@@ -2,9 +2,8 @@
 """heapbench target helpers (frozen into the 32-bit image).
 
 Pure MicroPython. Imported by the trace scripts (``trace_boot``,
-``trace_lifecycle``, ``workload``) which are uploaded to the fixture flash and
-run by the 32-bit unix port -- or, later, on an authorized watch via
-``wasptool exec``.
+``trace_lifecycle``, ``workload``, ``trace_target``) which are uploaded to the fixture flash and
+run by the 32-bit unix port; ``trace_target`` is the one for a real watch.
 
 Everything here is measurement plumbing; nothing is imported by the shipping
 ``wasp/`` tree, so a normal build pays no cost.
@@ -12,19 +11,22 @@ Everything here is measurement plumbing; nothing is imported by the shipping
 Record format (one JSON object per line on stdout, consumed by
 ``tools/heapbench/profiler.py``)::
 
-    {"stage": name, "free": int, "largest": int, "low": int|null,
-     "delta": int|null, "t_ms": int, "status": str, ...extras}
+    {"stage": name, "free": int, "low": int|null, "delta": int|null,
+     "t_ms": int, "status": str, ...extras}
 
 ``delta`` is the *signed retained delta* ``free_before - free_after``:
 positive means the stage retained memory (free shrank), negative means it
 released memory. It is ``null`` for the first checkpoint and for stages whose
-``free`` is unavailable.
+``free`` is unavailable. ``micropython.mem_info()`` output precedes each record;
+the profiler reads the largest free run from it.
 """
 
 import gc
 import json
 import sys
 import time
+
+import micropython
 
 
 # --------------------------------------------------------------------------
@@ -38,17 +40,13 @@ def now_ms():
 # --------------------------------------------------------------------------
 # Probe control (overhead bound)
 # --------------------------------------------------------------------------
-# The largest-free-run binary search is the expensive probe. The overhead
-# control run passes ``--no-largest`` so :func:`parse_flags` clears this and
-# the tracer skips the search; the wall-time difference against a fully
-# instrumented run bounds the instrumentation cost. Default on for real runs.
+# The overhead control run passes ``--no-largest`` to skip the allocator report.
 PROBE_LARGEST = True
 
 
 def parse_flags():
     """Strip heapbench control flags from ``sys.argv`` (call before parsing
-    positional arguments). ``--no-largest`` disables the largest-free-run
-    probe for the overhead control run."""
+    positional arguments). ``--no-largest`` skips the allocator report."""
     global PROBE_LARGEST
     if '--no-largest' in sys.argv:
         PROBE_LARGEST = False
@@ -64,39 +62,14 @@ def free_after_collect():
     return gc.mem_free()
 
 
-def largest_free_run():
-    """Size of the largest *contiguous* free GC run, in bytes.
+def report_free_run():
+    """Print the allocator's block statistics, allocating nothing.
 
-    Binary-search the largest ``bytearray`` that allocates successfully after
-    ``gc.collect()``. ``gc_free`` keeps head/tail free blocks unmerged and
-    ``gc_alloc`` will take any FREE run, so a successful ``bytearray(n)`` after
-    a collect proves a contiguous run of at least ``n`` exists. This measures
-    fragmentation the way a single large app allocation would experience it --
-    not total free bytes, which can be plentiful yet unusable.
-
-    Pure Python and deterministic; it is never referenced by a shipped build.
-    Each successful probe allocation is dropped and collected before the next
-    iteration so the search cannot inflate its own answer.
+    ``max free sz`` counts blocks in the largest contiguous free run. Asking
+    the allocator, rather than trying allocations until one fails, means the
+    probe neither moves the heap nor is limited by it.
     """
-    gc.collect()
-    lo = 0
-    hi = gc.mem_free()
-    best = 0
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        try:
-            buf = bytearray(mid)
-        except MemoryError:
-            hi = mid - 1
-            continue
-        # Success: a contiguous run of >= mid exists. Drop it and collect so
-        # the next probe measures the same heap, not leftover fragmentation.
-        best = mid
-        del buf
-        gc.collect()
-        lo = mid + 1
-    gc.collect()
-    return best
+    micropython.mem_info()
 
 
 def low_water():
@@ -104,18 +77,21 @@ def low_water():
 
     The display stand-in samples ``gc.mem_free()`` on every write, so this
     captures dips that happen *inside* a face's ``foreground()`` rather than
-    only at checkpoint boundaries. Lazy import: ``watch`` is injected into
-    ``sys.modules`` by the trace script before any checkpoint runs.
+    only at checkpoint boundaries. ``None`` on a real watch, whose drivers have
+    no such hook.
     """
-    import watch  # injected stand-in (sys.modules['watch'])
+    import watch
 
-    return watch.get_low_water()
+    hook = getattr(watch, 'get_low_water', None)
+    return hook() if hook else None
 
 
 def reset_low_water():
     import watch
 
-    watch._reset_low_water()
+    hook = getattr(watch, '_reset_low_water', None)
+    if hook:
+        hook()
 
 
 # --------------------------------------------------------------------------
@@ -159,12 +135,10 @@ class Tracer:
         json.dump(rec, self._stream)
         self._stream.write('\n')
 
-    def checkpoint(self, name, free=None, largest=None, sample_low=False,
-                   status='ok', **extra):
+    def checkpoint(self, name, sample_low=False, status='ok', **extra):
         """Record one checkpoint.
 
-        ``free``/``largest`` are measured now if not supplied. ``sample_low``
-        pulls the stand-in low-water mark (call :func:`reset_low_water` before
+        ``sample_low`` pulls the stand-in low-water mark (call :func:`reset_low_water` before
         the phase whose dip you want). ``status`` is ``ok`` or ``unavailable``
         (hardware-only stage); an unavailable record carries ``free=None``.
         """
@@ -172,7 +146,6 @@ class Tracer:
             rec = {
                 'stage': name,
                 'free': None,
-                'largest': None,
                 'low': None,
                 'delta': None,
                 't_ms': now_ms(),
@@ -183,10 +156,9 @@ class Tracer:
             self._emit(rec)
             return rec
 
-        if free is None:
-            free = free_after_collect()
-        if largest is None and PROBE_LARGEST:
-            largest = largest_free_run()
+        free = free_after_collect()
+        if PROBE_LARGEST:
+            report_free_run()
 
         delta = None
         if self._prev_free is not None:
@@ -196,7 +168,6 @@ class Tracer:
         rec = {
             'stage': name,
             'free': free,
-            'largest': largest,
             'low': low_water() if sample_low else None,
             'delta': delta,
             't_ms': now_ms(),
@@ -238,6 +209,15 @@ def setup_path():
     sys.path.append('apps')
 
 
+def inject_standins():
+    """Supply the hardware modules under emulation. Never call on a watch."""
+    from standins import watch as _watch
+    from standins import machine as _machine
+    sys.modules['watch'] = _watch
+    sys.modules['machine'] = _machine
+    sys.modules['os'] = _watch.os  # About reads uname() and /flash
+
+
 def boot_system(tracer, with_drivers_stage=False):
     """Boot to a drawn face under the stand-ins; return ``(wasp, system, face)``.
 
@@ -257,11 +237,7 @@ def boot_system(tracer, with_drivers_stage=False):
                    'under emulation',
         )
 
-    from standins import watch as _watch
-    from standins import machine as _machine
-    sys.modules['watch'] = _watch
-    sys.modules['machine'] = _machine
-    sys.modules['os'] = _watch.os  # About reads uname() and /flash
+    inject_standins()
 
     tracer.checkpoint(
         'graphics_fonts',

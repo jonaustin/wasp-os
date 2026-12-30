@@ -2,57 +2,31 @@
 """Deterministic capacity workload for the heapbench 32-bit target.
 
 Frozen into the image, so its bytecode is not on the heap it measures;
-``workload.py`` is the entry point.
+``workload.py`` is the entry point::
 
-Run by the 32-bit unix port (or, later, on an authorized watch) from the
-fixture flash root::
+    micropython -X heapsize=<n> workload.py <mode> [args]
 
-    micropython -X heapsize=<n> workload.py <mode> [pool.tsv]
+``capacity <form> <pool>``  Enable the pool's apps in order through
+    ``Manager.register``, as the Software app does. Each must reach a ring,
+    launch, return to the face and launch again. An app that is already
+    enabled is reported and not counted. The first ``MemoryError`` ends the
+    set; later candidates are ``not-attempted``.
+``restore <form>``  In a fresh process, let wasp-os restore ``settings.json``
+    and launch every launcher app twice. The host compares what came back with
+    the set that ``capacity`` got working.
+``reboot``     The same, once each, for the ordinary saved configuration.
+``installed``  Only boot. The host runs it with and without the uploads on
+    flash.
 
-Modes
------
-``capacity``  Enable a pool of candidate apps in order via ``Manager.register``
-              (the same runtime path the Software app uses -- one image for all
-              N, not one image per N). For each candidate: register, confirm the
-              instance actually landed in a ring, launch it (``switch`` ->
-              ``foreground``), record cold and warm launch latency and heap, then
-              return to the face. The first ``MemoryError`` is the *first
-              failure*; the candidates after it are ``not-attempted``, never a
-              silent skip. Emits per-candidate rows and a per-set summary.
-``reboot``    Fresh process: load ``settings.json`` (the enabled set a previous
-              run saved) and launch each enabled app, verifying the saved
-              configuration restarts. Records the same per-app rows.
-``installed`` Control: list the uploaded ``.mpy`` present on flash *without*
-              registering any of them. Installed-but-not-enabled apps must not
-              move the heap; this quantifies that the capacity numbers above are
-              about *enabled* apps, not files on disk.
+A pool line is ``label <TAB> kind <TAB> set <TAB> mpy_bytes <TAB> spec`` and is
+streamed, so the pool does not occupy the heap it measures. ``spec`` is what
+``Manager.register`` takes; ``mpy_bytes`` is ``-`` for frozen apps.
 
-The candidate pool is a tab-separated file (``workload_pool.tsv`` by default)
-written by ``tools/heapbench/bench.py`` and **streamed one line at a time** --
-never loaded into a list, so the pool does not occupy the heap it measures. Each
-line::
-
-    label <TAB> kind <TAB> set <TAB> mpy_bytes <TAB> spec
-
-with ``set`` = ``frozen``|``uploaded``, ``kind`` = ``app``|``face``|``filler``|
-``builtin``, ``mpy_bytes`` = an integer or ``-`` (frozen: their bytecode lives in
-the image's ROM, off the GC heap).
-
-``spec`` is what ``Manager.register`` takes: ``apps.user.<name>.<Label>App`` for
-a frozen module, ``apps.<name>.<Label>App`` for an uploaded ``.mpy`` (the
-one-dot form triggers wasp.py's top-level upload fallback). ``mpy_bytes`` is the
-on-flash ``.mpy`` size for uploaded candidates (null for frozen: their bytecode
-lives in the image's ROM, off the GC heap).
-
-Recording is heap-pressure-aware: when a candidate fails with ``MemoryError``
-the handler collects first and retries the record, because the failure that
-matters most (the capacity limit) is exactly the one an exhausted heap makes
-hard to write down. A candidate whose instance never reaches a ring is a
-recorded failure, never a silent skip.
+The ``uploaded`` form runs as firmware without the launcher apps built in,
+because wasp-os restores a built-in app in place of an upload of the same name.
 """
 
 import gc
-import os
 import sys
 
 
@@ -134,14 +108,24 @@ def _origin(inst):
     return info
 
 
-def _boot(tracer):
-    """Boot to a drawn face; return ``(system, face)``.
+def _enabled(system, cls):
+    for ring in (system.launcher_ring, system.quick_ring):
+        for app in ring:
+            if type(app).__name__ == cls:
+                return True
+    return False
 
-    The boot stages are measured by :func:`common.boot_system` so the boot,
-    lifecycle and capacity traces report the same baseline identically.
-    """
+
+def _boot(tracer, form='frozen'):
+    """Boot to a drawn face; return ``(system, face)``."""
     import common
 
+    if form == 'uploaded':
+        import appregistry
+
+        appregistry.software_list = ()
+        appregistry.autoload_list = tuple(
+            app for app in appregistry.autoload_list if app[1])
     _wasp, system, face = common.boot_system(tracer)
     return system, face
 
@@ -243,230 +227,114 @@ def _emit_limit(tracer, summaries, pool_size, total, reserve_at):
         _safe_emit(tracer, rec)
 
 
-def run_capacity(tracer, pool_file):
-    """Stream a tab-separated pool one line at a time; measure each candidate.
+def _leave(system, face):
+    """Return to the face, even from an app whose background() raises."""
+    for _ in range(2):  # switch() gives up on the app after the first error
+        try:
+            system.switch(face)
+            return
+        except Exception:  # noqa: BLE001
+            pass
 
-    The pool is *not* loaded into a list: on a 42 KB heap a JSON pool of 49
-    entries would occupy ~13 KB before the first app is registered, so the
-    measurement tool would eat the headroom it is meant to measure. Each line
-    is parsed, used and released; only the small per-set summaries persist.
-    Line format: ``label <TAB> kind <TAB> set <TAB> mpy_bytes <TAB> spec``.
-    """
-    tracer.checkpoint('baseline_after_boot', sample_low=False)
-    system, face = _boot(tracer)
 
+def _try_app(tracer, system, face, summ, row):
+    """Enable one candidate and launch it twice; return the failure, if any."""
+    label, kind, form, mpy_bytes, spec = row
+    stage = 'register'
+    inst = None
     try:
-        fh = open(pool_file)
-    except OSError as exc:
-        sys.stderr.write('workload: cannot read pool {}: {}\n'.format(
-            pool_file, exc))
-        sys.exit(2)
+        before = _ring_ids(system)
+        system.register(spec)
+        inst = _new_instance(system, before)
+        before = None
+        if inst is None:
+            raise RuntimeError
+        summ['enabled'] += 1
+        origin = _origin(inst)
+        tracer.note('origin', app=label, form=form, mpy_bytes=mpy_bytes,
+                    **origin)
+        origin = None
+        for stage in ('cold', 'warm'):
+            _launch(tracer, system, face, inst, label, form, kind, spec,
+                    mpy_bytes, stage)
+        # The Software app saves the enabled list, and the manager keeps it.
+        system._settings.setdefault('apps', []).append(spec)
+        summ['usable'] += 1
+        return None
+    except Exception as exc:  # noqa: BLE001 - classify, never swallow
+        exc_name = type(exc).__name__
+    if exc_name == 'RuntimeError' and inst is None:
+        exc_name = 'NotInRing'
+    _leave(system, face)
+    if inst in system.launcher_ring:
+        system.launcher_ring.remove(inst)
+    inst = None
+    _record_failure(tracer, summ, label, form, kind, spec, mpy_bytes,
+                    exc_name, stage=stage)
+    return exc_name
 
-    # Count the pool up front, while the heap is healthy, so the limit record
-    # can report how many candidates were left when the reserve stopped the run.
+
+def run_capacity(tracer, form, pool_file):
+    system, face = _boot(tracer, form)
     pool_size = 0
-    try:
-        _cnt = open(pool_file)
-        for _l in _cnt:
-            _ls = _l.strip()
-            if _ls and not _ls.startswith('#'):
+    with open(pool_file) as fh:
+        for line in fh:
+            if line.strip() and not line.startswith('#'):
                 pool_size += 1
-        _cnt.close()
-    except OSError:
-        pool_size = 0
 
-    summaries = {}
-    failed_sets = {}
-    attempted = 0
+    summ = {'set': form, 'enabled': 0, 'usable': 0, 'failed': 0,
+            'first_failure': None}
+    full = False
     total = 0
-    while True:
-        line = fh.readline()
-        if not line:
-            break
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        parts = line.split('\t')
-        if len(parts) < 5:
-            continue
-        total += 1
-        label = parts[0]
-        kind = parts[1]
-        form = parts[2]
-        mpy_bytes = None if parts[3] == '-' else int(parts[3])
-        spec = parts[4]
-        # Recording reserve: stop while there is still room to write the limit
-        # record (see RESERVE). This check runs before any per-candidate
-        # allocation, so it fires while the heap is still in its last good
-        # state; the limit record carries the true first failure tracked in
-        # memory, so it survives even if a per-candidate failure row could not
-        # be written.
-        if gc.mem_free() < RESERVE:
+    with open(pool_file) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            label, kind, _form, mpy, spec = line.split('\t')
+            total += 1
+            skip = None
+            if full:
+                skip = 'not-attempted'
+            elif _enabled(system, spec[spec.rindex('.') + 1:]):
+                skip = 'already-enabled'
+            if skip:
+                _safe_emit(tracer, {
+                    'stage': 'app:{}:{}'.format(label, skip), 'status': skip,
+                    'app': label, 'form': form, 'spec': spec, 't_ms': 0})
+                continue
             gc.collect()
             if gc.mem_free() < RESERVE:
-                _emit_limit(tracer, summaries, pool_size, total, label)
+                _emit_limit(tracer, {form: summ}, pool_size, total - 1, label)
+                return
+            row = (label, kind, form, None if mpy == '-' else int(mpy), spec)
+            if _try_app(tracer, system, face, summ, row) == 'MemoryError':
+                full = True
+    _safe_emit(tracer, {'kind': 'note', 'text': 'summary', 'summary': summ,
+                        't_ms': 0})
+
+
+def run_restored(tracer, form, attempts):
+    """Launch every launcher app the saved settings brought back."""
+    system, face = _boot(tracer, form)
+    for idx in range(len(system.launcher_ring)):
+        inst = system.launcher_ring[idx]
+        cls = type(inst)
+        for attempt in attempts:
+            rec = None
+            try:
+                _launch(tracer, system, face, inst, cls.NAME, form,
+                        cls.__name__, cls.__module__, None, attempt)
+            except Exception as exc:  # noqa: BLE001 - recorded as a row
+                rec = {'stage': 'app:{}:{}'.format(cls.NAME, attempt),
+                       'status': 'failed', 'app': cls.NAME, 'form': form,
+                       'kind': cls.__name__, 'spec': cls.__module__,
+                       'exception': type(exc).__name__, 'attempt': attempt,
+                       't_ms': 0}
+            if rec:
+                _leave(system, face)
+                _safe_emit(tracer, rec)
                 break
-        summ = summaries.setdefault(form, {
-            'set': form, 'enabled': 0, 'usable': 0, 'failed': 0,
-            'relaunch_failed': 0, 'launch_ms': [], 'first_failure': None,
-        })
-        if form in failed_sets:
-            _safe_emit(tracer, {
-                'stage': 'app:{}:not-attempted'.format(label),
-                'status': 'not-attempted', 'app': label, 'form': form,
-                'kind': kind, 'spec': spec, 'mpy_bytes': mpy_bytes,
-                't_ms': 0, 'label': tracer._label,
-            })
-            continue
-        attempted += 1
-        # --- enable: register() must actually land the instance in a ring ---
-        inst = None
-        exc_name = None
-        try:
-            before = _ring_ids(system)
-            system.register(spec)
-            inst = _new_instance(system, before)
-            if inst is None:
-                exc_name = 'NotInRing'
-        except Exception as exc:  # noqa: BLE001 - classify, never swallow
-            exc_name = type(exc).__name__
-        if exc_name is not None:
-            _record_failure(tracer, summ, label, form, kind, spec, mpy_bytes,
-                            exc_name, stage='register')
-            if exc_name == 'MemoryError':
-                failed_sets[form] = True
-            continue
-        summ['enabled'] += 1
-        # Origin evidence right after enable, so a later launch failure still
-        # records whether the .mpy (or frozen module) was really loaded. This
-        # is evidence, not the measurement: under heap pressure a skipped note
-        # is better than a crashed run.
-        origin = _origin(inst)
-        try:
-            tracer.note(
-                'origin {} form={} class_module={} file={} via={} mpy_bytes={}'
-                .format(label, form, origin.get('class_module'),
-                        origin.get('file'), origin.get('via'), mpy_bytes),
-                app=label,
-            )
-        except (MemoryError, OSError):
-            pass
-        # --- launch (cold): the capacity unit; a failure here is the limit ---
-        try:
-            cold_ms = _launch(tracer, system, face, inst, label, form, kind,
-                              spec, mpy_bytes, 'cold')
-            summ['launch_ms'].append(cold_ms)
-            summ['usable'] += 1
-        except Exception as exc:  # noqa: BLE001
-            _record_failure(tracer, summ, label, form, kind, spec, mpy_bytes,
-                            type(exc).__name__, stage='cold')
-            if type(exc).__name__ == 'MemoryError':
-                failed_sets[form] = True
-            continue
-        # --- relaunch (warm): stability signal, not the capacity limit. Near
-        # the limit a second run can fail on heap the first run freed; that is
-        # recorded, but it does not move first_failure or mark the set
-        # exhausted (the app enabled and launched once).
-        try:
-            _launch(tracer, system, face, inst, label, form, kind, spec,
-                    mpy_bytes, 'warm')
-        except Exception as exc:  # noqa: BLE001
-            summ['relaunch_failed'] += 1
-            try:
-                tracer.note(
-                    'relaunch failed for {} {} ({}): enabled and launched '
-                    'once, heap too tight to run a second time'.format(
-                        label, form, type(exc).__name__),
-                    app=label, form=form, relaunch_failed=True,
-                )
-            except (MemoryError, OSError):
-                pass
-    fh.close()
-
-    # Best-effort summary; the profiler is the source of truth and recomputes
-    # this from the rows, so a dropped summary here is not a lost measurement.
-    for form, summ in summaries.items():
-        ms = sorted(summ.pop('launch_ms'))
-        summ['launch_ms'] = ({
-            'n': len(ms), 'min': ms[0], 'median': ms[len(ms) // 2],
-            'max': ms[-1],
-        } if ms else None)
-        summ['candidates'] = total
-        summ['attempted'] = attempted
-        summ['exhausted'] = form in failed_sets
-        _safe_emit(tracer, {
-            'kind': 'note', 'text': 'summary', 'summary': summ,
-            't_ms': 0, 'label': tracer._label,
-        })
-    return summaries
-
-
-def run_reboot(tracer):
-    system, face = _boot(tracer)
-    launched = 0
-    failed = []
-    for inst in list(system.launcher_ring):
-        name = getattr(type(inst), 'NAME', 'app')
-        spec = getattr(type(inst), '__module__', '?')
-        try:
-            _launch(tracer, system, face, inst, name, 'frozen', 'app',
-                    spec, None, 'reboot')
-            launched += 1
-        except Exception as exc:  # noqa: BLE001 - classify, never swallow
-            exc_name = type(exc).__name__
-            failed.append(name)
-            # Leave the half-started app, so its background() cannot fail the
-            # next one. switch() gives up on it after the first error.
-            for _ in range(2):
-                try:
-                    system.switch(face)
-                    break
-                except Exception:  # noqa: BLE001
-                    pass
-            # A failed reboot launch is a checkpoint row, not just a note: the
-            # stage view must show it, because a silently skipped or failed
-            # launch is not a success. Emit under heap pressure so a tight heap
-            # cannot drop the row either.
-            _safe_emit(tracer, {
-                'stage': 'app:{}:reboot'.format(name), 'status': 'failed',
-                'app': name, 'form': 'frozen', 'kind': 'app', 'spec': spec,
-                'mpy_bytes': None, 'exception': exc_name,
-                'attempt': 'reboot', 't_ms': 0, 'label': tracer._label,
-            })
-    tracer.note('reboot verified {} launcher apps, {} failed: {}'.format(
-        launched, len(failed), ','.join(failed) if failed else 'none'),
-        reboot_launched=launched, reboot_failed=failed)
-
-
-def run_installed(tracer):
-    _boot(tracer)[0]
-    # The control's measurement is this checkpoint: the heap with the uploaded
-    # .mpy present on flash but nothing registered, which must equal the boot
-    # baseline. Enumerating the files is context only, and this mode runs from
-    # workload.py's tight, possibly fragmented heap -- so enumeration is
-    # best-effort: a MemoryError there degrades the count, never the run.
-    tracer.checkpoint('baseline_after_boot', sample_low=False)
-    mpys = []
-    total = 0
-    enum_ok = True
-    try:
-        files = sorted(os.listdir('apps'))
-        mpys = [f for f in files if f.endswith('.mpy')]
-        for f in mpys:
-            try:
-                total += os.stat('apps/' + f)[6]
-            except (OSError, MemoryError):
-                pass
-    except (OSError, MemoryError):
-        enum_ok = False
-    tracer.note(
-        'installed control: {} .mpy on flash ({} bytes) NOT registered; heap '
-        'must equal the boot baseline{}'.format(
-            len(mpys), total,
-            '' if enum_ok else ' (enumeration incomplete under heap pressure)'),
-        installed_mpys=len(mpys), installed_bytes=total,
-        enumeration_incomplete=not enum_ok,
-    )
 
 
 def main():
@@ -475,19 +343,16 @@ def main():
     common.parse_flags()
     common.setup_path()
 
-    mode = sys.argv[1] if len(sys.argv) > 1 else 'capacity'
-    pool_file = sys.argv[2] if len(sys.argv) > 2 else 'workload_pool.tsv'
+    mode = sys.argv[1]
+    form = sys.argv[2] if len(sys.argv) > 2 else 'frozen'
     tracer = common.Tracer(label='workload:' + mode)
-    tracer.note('heapbench capacity workload: 32-bit unix MicroPython under '
-                'stand-ins; mode={}'.format(mode))
-
     if mode == 'capacity':
-        run_capacity(tracer, pool_file)
+        run_capacity(tracer, form, sys.argv[3])
+    elif mode == 'restore':
+        run_restored(tracer, form, ('restored', 'relaunched'))
     elif mode == 'reboot':
-        run_reboot(tracer)
+        run_restored(tracer, form, ('reboot',))
     elif mode == 'installed':
-        run_installed(tracer)
+        _boot(tracer)
     else:
-        sys.stderr.write('workload: unknown mode {}\n'.format(mode))
-        sys.exit(2)
-    sys.stdout.flush()
+        raise ValueError(mode)

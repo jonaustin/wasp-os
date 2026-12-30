@@ -703,16 +703,20 @@ configuration. The host-side checks run without Docker:
 **Reading the numbers.** A *delta* is the bytes the heap retains across a step:
 free bytes before it minus free bytes after it, positive when the step keeps
 more. *Free* is what ``gc.collect()`` leaves; *largest* is the biggest single
-contiguous free block, which is what a large allocation actually needs, so a
+run of free blocks in the allocator, which is what a large allocation needs, so a
 run can fail with plenty of total free bytes; *low* is the lowest free seen
 during the step; the mark resets per step, so it is not cumulative.
 
 Compare changes by the memory report: bytes free after startup, the largest
 block, and each app's cost. The capacity count depends on which apps are tried
 and in what order, so it only shows whether the same test set fits better than
-before; it is not how many apps a watch holds. Its *first failure* is the first
-app whose load or launch raised ``MemoryError``. An app installed but not
-enabled costs nothing, which the run confirms against the boot baseline.
+before; it is not how many apps a watch holds. An app counts as *usable* there
+only if it launched twice and did so again after a restart. The *first failure*
+is the first app whose load or launch raised ``MemoryError``.
+
+``summary.json`` holds the controls: what the measuring script itself appears to
+cost, the difference in free bytes after startup with and without the uploads on
+flash, and the result and launch times of every repeat.
 
 These are emulator measurements, with limits to keep in mind:
 
@@ -728,11 +732,20 @@ These are emulator measurements, with limits to keep in mind:
 * The frozen load path is real, but reading frozen bytes from internal flash
   has no cost in the emulator.
 
-To collect equivalent traces on an authorized watch later, the scripts under
-``tools/heapbench/target/`` are plain MicroPython: uploaded to the watch with
-the stand-in ``watch`` module replaced by the real drivers, they emit the same
-checkpoints. That path needs an explicit device authorization and is not part
-of this tool's default runs.
+``tools/heapbench/target/trace_target.py`` takes the enable, launch, exit and
+disable measurements on a real watch, with its own drivers. It needs explicit
+authorization for the device and is never part of a default run; it has only been
+run against a mock watch. Compile it and ``common.py`` with ``mpy-cross
+-march=armv7m``, ``wasptool push`` both ``.mpy`` files, then with the app to
+measure switched off:
+
+.. code-block:: sh
+
+    wasptool eval "import trace_target; trace_target.run('apps.user.terminal.TerminalApp')"
+
+wasp-os is already running by then, so the boot stages and the low-water mark are
+reported as ``n/a``. ``tools/heapbench/profiler.py --no-capacity FILE`` renders the
+saved output.
 
 To run the simulator and its test suite (no Arm toolchain needed):
 

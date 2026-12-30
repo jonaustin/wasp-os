@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import types
 import weakref
 from pathlib import Path
 
@@ -576,6 +577,8 @@ class _LifecycleHost:
 
     def __init__(self, monkeypatch, fail_on=None):
         monkeypatch.syspath_prepend(str(HEAPBENCH / 'target'))
+        monkeypatch.setitem(sys.modules, 'micropython',
+                            types.ModuleType('micropython'))
         self.lib = importlib.import_module('lifecycle_lib')
         monkeypatch.setattr(self.lib.common, 'free_after_collect', lambda: 1000)
         monkeypatch.setattr(self.lib.common, 'reset_low_water', lambda: None)
@@ -677,14 +680,63 @@ def test_workload_origin_rejects_inherited_module_globals():
     assert "glb.get('__name__') != mod_name" in src
 
 
-def test_workload_reboot_emits_failure_rows_not_just_notes():
-    src = _target_src('workload_lib.py')
-    # The reboot run records a failed launch as a checkpoint row (status
-    # 'failed' + exception) and reports the failed names, so a silently
-    # skipped launch is not a success.
-    assert 'app:{}:reboot' in src
-    assert 'launcher apps, {} failed' in src
-    assert 'reboot_failed=failed' in src
+def test_warm_failure_and_failed_restore_are_not_usable():
+    recs = [
+        _app_rec('a', 'frozen', 'cold', 'ok', launch_ms=5),
+        _app_rec('a', 'frozen', 'warm', 'ok', launch_ms=5),
+        _app_rec('dup', 'frozen', 'already-enabled', 'already-enabled'),
+        _app_rec('b', 'frozen', 'cold', 'ok', launch_ms=5),
+        _app_rec('b', 'frozen', 'warm', 'failed', exception='MemoryError'),
+    ]
+    s = profiler.compute_capacity(recs)['frozen']
+    assert (s['enabled'], s['usable'], s['failed']) == (2, 1, 1)
+    assert s['first_failure']['label'] == 'b'
+    assert bench.working_apps(recs) == ['a']
+    s = profiler.compute_capacity(recs + [{
+        'stage': 'capacity:restored', 'form': 'frozen', 'usable': 0,
+        'missing': ['a']}])['frozen']
+    assert (s['usable'], s['not_restored']) == (0, ['a'])
+
+
+@pytest.mark.parametrize('restored, missing', [
+    # Lost at boot, failed to relaunch, or came back as the other form.
+    ([], ['a_b']),
+    ([('restored', 'ok', 'apps.user.a_b'),
+      ('relaunched', 'failed', 'apps.user.a_b')], ['a_b']),
+    ([('restored', 'ok', 'a_b'), ('relaunched', 'ok', 'a_b')], ['a_b']),
+    ([('restored', 'ok', 'apps.user.a_b'),
+      ('relaunched', 'ok', 'apps.user.a_b')], []),
+])
+def test_capacity_requires_the_set_to_survive_a_restart(
+        monkeypatch, restored, missing):
+    seen = []
+
+    def run_trace(out, script, args, dest, apps):
+        seen.append((args[0], apps))
+        rows = [_app_rec('a_b', 'frozen', step, 'ok', launch_ms=5)
+                for step in ('cold', 'warm')] + [
+                    {'kind': 'note', 'summary': {'enabled': 1}}]
+        if args[0] == 'restore':
+            rows = [_app_rec('Any', 'frozen', step, status, kind='ABApp',
+                             spec=module) for step, status, module in restored]
+        return '\n'.join(map(json.dumps, rows))
+    monkeypatch.setattr(bench, 'run_trace', run_trace)
+    recs = bench.run_capacity(
+        'out', 'raw', 'frozen',
+        [('a_b', 'app', 'frozen', None, 'apps.user.a_b.ABApp')], 0)
+    assert seen == [('capacity', []), ('restore', ['apps.user.a_b.ABApp'])]
+    assert recs[-1]['missing'] == missing
+    assert recs[-1]['usable'] == 1 - len(missing)
+
+
+def test_parse_trace_reads_the_allocator_report():
+    recs = profiler.parse_trace(
+        'mem: total=1, current=1, peak=1\nstack: 5 out of 80000\n'
+        'GC: total: 40960, used: 1504, free: 39456, max new split: 0\n'
+        ' No. of 1-blocks: 3, 2-blocks: 4, max blk sz: 8, max free sz: 100\n'
+        '{"kind": "note"}\n{"stage": "a", "free": 39456}\n'
+        '{"stage": "b", "free": 1}\n')
+    assert [r.get('largest') for r in recs] == [None, 1600, None]
 
 
 def test_baseline_preserves_fixture_config_and_pins_tool_version():
@@ -753,29 +805,40 @@ def _assert_lifecycle_evidence(records):
         in proxy['text']
 
 
-def test_baseline_measures_every_app_and_fits_the_startup_heap():
+def test_baseline_measurements_hold_together():
     for base in (HEAPBENCH / 'baseline').iterdir():
         costs = profiler.parse_trace((base / 'load-costs.jsonl').read_text())
         assert {(c['app'], c['form']) for c in costs} == {
             (c['name'], form) for c in bench.enumerate_candidates()
-            for form in ('frozen', 'uploaded')}
+            for form in ('frozen', 'uploaded')} | {('control', 'control')}
         assert all(c['status'] == 'ok' and not c['launch_exception']
                    for c in costs)
-        # The workload must start with the room a plain boot leaves, or it
-        # measures its own footprint.
-        room = json.loads((base / 'summary.json').read_text())
-        assert room['capacity_inferred'] == []
-        assert room['reboot']['failed'] == []
-        # Every run starts from the same saved settings.
-        repeat = room['repeat_variance']
+        summary = json.loads((base / 'summary.json').read_text())
+        # Nothing the scripts keep is charged to the app.
+        control = summary['load_cost_control']
+        assert (control['delta_register'], control['delta_launch']) == (0, 0)
+        assert summary['capacity_inferred'] == []
+        assert summary['reboot']['failed'] == []
+        repeat = summary['repeat_variance']
         assert (repeat['free_min'], repeat['free_max']) == (
-            room['after_startup']['free'],) * 2
-        for form in ('frozen', 'uploaded'):
-            rows = profiler.parse_trace(
-                (base / 'raw' / ('capacity_%s.json' % form)).read_text())
-            free, = [r['free'] for r in rows
-                     if r.get('stage') == 'first_face_draw']
-            assert room['after_startup']['free'] - free < 1024
+            summary['after_startup']['free'],) * 2
+        for form, runs in summary['capacity_runs'].items():
+            assert len(runs['runs']) >= 3 and runs['same_result']
+            recs = profiler.parse_trace(
+                (base / 'raw' / ('capacity_%s_0.json' % form)).read_text())
+            worked = bench.working_apps(recs)
+            assert {'terminal', 'game_of_life'} <= set(worked)
+            enabled = [r['spec'].rpartition('.')[2] for r in recs
+                       if r.get('attempt') == 'cold']
+            assert len(enabled) == len(set(enabled))
+            assert not {'StopwatchApp', 'HeartApp', 'WeekClockApp'} & set(
+                enabled), 'counted an app that startup had already enabled'
+        # A run of free GC blocks is a whole number of blocks.
+        for trace in (base / 'raw').glob('*.json'):
+            for r in profiler.parse_trace(trace.read_text()):
+                if r.get('largest') is not None:
+                    assert r['largest'] % profiler.GC_BLOCK == 0
+                    assert r['largest'] <= r['free']
 
 
 def test_baseline_lifecycle_cycles_complete_and_release():
@@ -868,6 +931,10 @@ def test_integration_32bit_launches_terminal_and_life():
 
 
 def _run_lifecycle(source, app, form):
+    return _run_probe(source, 'lifecycle.json 3 --case %s %s' % (app, form))
+
+
+def _run_probe(source, args=''):
     script = _FIXTURE / 'lifecycle_probe.py'
     script.write_text(source)
     try:
@@ -878,8 +945,7 @@ def _run_lifecycle(source, app, form):
              '-e', 'HOME=/tmp', 'wasp-heapbench-target:latest',
              'bash', '-c',
              'cd /build/fixture && /build/%s/micropython -X heapsize=%d '
-             'lifecycle_probe.py lifecycle.json 3 --case %s %s'
-             % (_OUT.name, _heap_limit(), app, form)],
+             'lifecycle_probe.py %s' % (_OUT.name, _heap_limit(), args)],
             capture_output=True, text=True, timeout=300)
     finally:
         script.unlink(missing_ok=True)
@@ -919,3 +985,86 @@ def test_integration_release_check_detects_a_pinned_app(form):
     records = _run_lifecycle(_PINNING_TRACE, 'stopwatch', form)
     with pytest.raises(AssertionError, match='still holds the instance'):
         _assert_lifecycle_evidence(records)
+
+
+# Fills the heap and frees 16 buffers, first as neighbours and then, after
+# refilling it, as every other one.
+_FRAGMENT = '''
+import gc, sys
+import common
+tracer = common.Tracer()
+full = [None] * 100
+def fill():
+    gc.collect()
+    for i in range(100):
+        if full[i] is None:
+            try:
+                full[i] = bytearray(496)
+            except MemoryError:
+                break
+def free(step):
+    i = 20  # no range(): the heap is full
+    while i < 20 + 16 * step:
+        full[i] = None
+        i += step
+for name, step in (('adjacent', 1), ('scattered', 2)):
+    fill()
+    free(step)
+    tracer.checkpoint(name)
+'''
+
+
+@pytest.mark.skipif(not _INTEGRATION_READY,
+                    reason='heapbench 32-bit target build, fixture or docker '
+                           'not present; run tools/heapbench/bench.py first')
+def test_integration_largest_run_tells_equal_free_heaps_apart():
+    adjacent, scattered = _run_probe(_FRAGMENT)
+    assert abs(adjacent['free'] - scattered['free']) <= 64
+    assert adjacent['largest'] >= 16 * 496
+    assert 496 <= scattered['largest'] < 2 * 496
+
+
+# A watch as trace_target meets it: wasp-os running, no emulator hooks, and no
+# way to load the stand-ins.
+_ON_WATCH = '''
+import sys
+import common
+common.setup_path()
+common.inject_standins()
+import watch, wasp
+del watch.get_low_water, watch._reset_low_water
+common.inject_standins = None
+for name in list(sys.modules):
+    if name.startswith('standins'):
+        del sys.modules[name]
+wasp.system.register_defaults()
+wasp.system._load_settings()
+wasp.system.switch(wasp.system.quick_ring[0])
+before = list(wasp.system.launcher_ring)
+sys.path.insert(0, '')
+import trace_target
+trace_target.run('apps.user.terminal.TerminalApp')
+assert wasp.system.launcher_ring == before
+assert wasp.system.app is wasp.system.quick_ring[0]
+assert sys.modules['watch'] is watch
+'''
+
+
+@pytest.mark.skipif(not _INTEGRATION_READY,
+                    reason='heapbench 32-bit target build, fixture or docker '
+                           'not present; run tools/heapbench/bench.py first')
+def test_integration_trace_target_runs_without_standins():
+    module = _FIXTURE / 'trace_target.py'
+    shutil.copy(HEAPBENCH / 'target' / 'trace_target.py', module)
+    try:
+        records = _run_probe(_ON_WATCH)
+    finally:
+        module.unlink()
+    boot, rows = records[:7], records[7:]
+    assert [r['stage'] for r in boot] == list(profiler.BOOT_STAGES)
+    assert {r['status'] for r in boot} == {'unavailable'}
+    assert [r['stage'].rpartition(':')[2] for r in rows] == (
+        ['running'] + ['enable', 'launch', 'exit', 'disable'] * 3)
+    for r in rows:
+        assert r['status'] == 'ok' and r['free'] and r['largest']
+        assert r['low'] is None

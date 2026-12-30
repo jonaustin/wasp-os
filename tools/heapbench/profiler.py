@@ -33,6 +33,7 @@ Both views are rendered to exactly ``--width`` columns (default 80).
 
 import argparse
 import json
+import re
 import sys
 
 # Canonical boot boundaries, in order. A trace missing one of these renders an
@@ -65,20 +66,35 @@ CAPACITY_COLS = (
 )
 
 
+# micropython.mem_info()'s last line; it counts GC blocks.
+_MEM_INFO = re.compile(r'No\. of 1-blocks: .*max free sz: (\d+)$')
+GC_BLOCK = 16  # MICROPY_BYTES_PER_GC_BLOCK on a 32-bit target
+
+
 def parse_trace(text):
     """Parse JSON-lines trace text into a list of record dicts.
 
     Blank lines are skipped; a malformed line is kept as a ``{'_parse_error':
     ...}`` record so an incomplete or corrupt trace is visible, not silently
-    dropped.
+    dropped. The allocator reports ``Tracer.checkpoint`` prints ahead of a record
+    become that record's ``largest``, in bytes.
     """
     records = []
+    largest = None
     for line in text.splitlines():
         line = line.strip()
-        if not line:
+        if not line or line.startswith(('mem: ', 'stack: ', 'GC: ')):
+            continue
+        report = _MEM_INFO.match(line)
+        if report:
+            largest = int(report.group(1)) * GC_BLOCK
             continue
         try:
-            records.append(json.loads(line))
+            rec = json.loads(line)
+            if rec.get('stage') and largest is not None:
+                rec['largest'] = largest
+                largest = None
+            records.append(rec)
         except ValueError:
             records.append({'_parse_error': line[:120]})
     return records
@@ -241,9 +257,10 @@ def compute_capacity(records):
     * ``attempt=cold`` (``ok`` or ``failed``) -- present only when register
       succeeded, so a cold row marks the app *enabled*; ``ok`` marks it
       *usable* (it launched once);
-    * ``attempt=warm`` -- a relaunch; ``ok`` is a stability signal, a failure
-      is recorded by the workload as a note and never reaches this counter, so
-      a warm failure near the limit does not move the capacity number;
+    * ``attempt=warm`` -- the relaunch; an app that fails it is not usable;
+    * ``status=already-enabled`` -- on before the test, so not counted;
+    * ``stage=capacity:restored`` -- how many of the usable apps came back and
+      launched twice after a restart, which replaces ``usable``;
     * ``status=not-attempted`` -- the set was already exhausted.
 
     The first ``MemoryError`` (register or cold) is the set's first failure;
@@ -269,6 +286,8 @@ def compute_capacity(records):
         if status == 'not-attempted':
             s['not_attempted'] += 1
             continue
+        if status == 'already-enabled':
+            continue
         if attempt == 'register':
             # A failed register row: the app never entered a ring.
             s['failed'] += 1
@@ -286,7 +305,10 @@ def compute_capacity(records):
                 s['failed'] += 1
                 _note_failure(s, rec)
             continue
-        # attempt == 'warm' (or absent): relaunch/stability, not capacity.
+        if attempt == 'warm' and status != 'ok':
+            s['usable'] -= 1
+            s['failed'] += 1
+            _note_failure(s, rec)
 
     # Limit record (the workload's recording reserve): authoritative when a
     # per-candidate failure row could not be written under heap pressure. It
@@ -331,6 +353,11 @@ def compute_capacity(records):
         if rec.get('usable') is not None:
             s['usable'] = int(rec['usable'])
 
+    for rec in records:
+        if rec.get('stage') == 'capacity:restored' and rec['form'] in sets:
+            sets[rec['form']]['usable'] = rec['usable']
+            sets[rec['form']]['not_restored'] = rec['missing']
+
     for s in sets.values():
         ms = sorted(s.pop('launch_ms'))
         s['launch_ms'] = ({
@@ -351,11 +378,12 @@ def _note_failure(s, rec):
         s['exhausted'] = True
 
 
-def render_capacity_view(records, width=80):
+def render_capacity_view(records, width=80, launch_ms=None):
     """Render the capacity view. Returns (text, sets).
 
     Columns are joined with a single space so adjacent counts never run
-    together; widths plus separators sum to ``width`` (80).
+    together; widths plus separators sum to ``width`` (80). ``launch_ms`` maps a
+    set to text shown instead of its median, for a range over several runs.
     """
     sets = compute_capacity(records)
 
@@ -397,7 +425,8 @@ def render_capacity_view(records, width=80):
                 fail_text += ' [{} left]'.format(s['not_attempted'])
         fail_text = fail_text[:fail_w]
         ms = s['launch_ms']
-        ms_text = str(ms['median']) if ms else 'n/a'
+        ms_text = (launch_ms or {}).get(form) or (
+            str(ms['median']) if ms else 'n/a')
         lines.append(fmt([s['set'], s['enabled'], s['usable'],
                           fail_text, ms_text]))
     return '\n'.join(lines), sets
@@ -407,7 +436,7 @@ def probe_overhead(control, instrumented):
     """Bound the instrumentation cost from a control vs instrumented trace.
 
     ``control`` and ``instrumented`` are parsed record lists from the same run
-    with the largest-run probe disabled vs enabled. Returns the wall-time
+    with the allocator report disabled vs enabled. Returns the wall-time
     difference (ms) over the shared checkpoints and the free-byte difference,
     both reported so a difference below measurement noise is not claimed.
     """

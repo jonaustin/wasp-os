@@ -7,8 +7,7 @@ own bytecode off the GC heap: an uploaded ~21 KB script put ~7 KB of its own
 bytecode on the heap it measures, enough to fail an uploaded app's second
 cycle -- probe footprint, not OS behaviour.
 
-Run by the 32-bit unix port (or, later, on an authorized watch via
-``wasptool exec``) from the fixture flash root::
+Run by the 32-bit unix port from the fixture flash root::
 
     micropython -X heapsize=<n> trace_lifecycle.py lifecycle.json 3 \
         --case terminal frozen

@@ -48,9 +48,15 @@ FILLER_PAD_BASE = 96
 FILLER_PAD_STEP = 96
 
 
+FIRST_APPS = ('terminal', 'game_of_life')
+
 # The count depends on which apps are tried and in what order.
-CAPACITY_NOTE = ('fixed test set, smallest file first: compare runs only, '
-                 'not a limit for a watch')
+CAPACITY_NOTE = ('Fixed test set: compare runs only, not a limit for a watch. '
+                 'Usable: also\nrelaunched, and again after a restart.')
+
+
+sys.path.insert(0, HERE)
+import profiler  # noqa: E402
 
 
 def _uid_gid():
@@ -72,7 +78,7 @@ def _docker(args, check=True, **kw):
     return proc
 
 
-def _run_target(out_dir, script, args, extra_env=()):
+def _run_target(out_dir, script, args, apps=None):
     """Run one heapbench target script in the 32-bit image; return the proc.
 
     Each call is a fresh process, so a run starts from an empty heap -- the
@@ -82,12 +88,13 @@ def _run_target(out_dir, script, args, extra_env=()):
     """
     # Apps save settings as they run (Settings does on every exit), which would
     # carry into the next run.
-    _write_json(os.path.join(FIXTURE, 'settings.json'), SETTINGS)
+    # ``apps`` replaces the enabled apps.
+    settings = dict(SETTINGS) if apps is None else dict(SETTINGS, apps=apps)
+    _write_json(os.path.join(FIXTURE, 'settings.json'), settings)
     argv = ' '.join(_shell_quote(a) for a in args)
     inner = ('cd /build/fixture && /build/%s/micropython -X heapsize=%s %s %s'
              % (out_dir, _heap_size(), script, argv))
-    env_args = sum([['-e', e] for e in extra_env], [])
-    return _docker(env_args + [IMAGE, 'bash', '-c', inner], check=False)
+    return _docker([IMAGE, 'bash', '-c', inner], check=False)
 
 
 def _shell_quote(s):
@@ -329,8 +336,9 @@ def gen_pools(candidates, fillers, mpy_sizes):
     dicts on a 42 KB heap before the first app is even registered -- the
     measurement tool would eat the headroom it is meant to measure.
 
-    Order within a pool: real apps ascending by on-flash size, then generated
-    fillers ascending by size. Size-ascending resolves the capacity limit
+    Order within a pool: Terminal and Game of Life, so that both are always
+    exercised, then the other real apps ascending by on-flash size, then
+    generated fillers ascending by size. Size-ascending resolves the capacity limit
     cleanly -- the smallest candidates are enabled first, so the first failure
     is the *smallest* candidate that does not fit, not an artifact of starting
     with the largest. Frozen sizes are source bytes (their bytecode is in ROM);
@@ -351,7 +359,7 @@ def gen_pools(candidates, fillers, mpy_sizes):
 
     def pool(form, size_map):
         def key(it):
-            return (size_map.get(it[0], 0), it[0])
+            return (it[0] not in FIRST_APPS, size_map.get(it[0], 0), it[0])
         real = sorted(((c['name'], c['kind']) for c in candidates), key=key)
         fill = sorted(((f['name'], 'filler') for f in fillers), key=key)
         return [row(n, k, form) for n, k in real + fill]
@@ -395,9 +403,12 @@ SETTINGS = {}
 
 
 def gen_settings(candidates):
-    """A saved configuration for the reboot run: face + a few enabled apps."""
-    names = [c['name'] for c in candidates
-             if c['name'] in ('stopwatch', 'calculator', 'heart')][:3]
+    """The saved configuration: the default face and one enabled app.
+
+    Stopwatch and Heart are on the quick ring already; naming them here would
+    load each a second time.
+    """
+    names = [c['name'] for c in candidates if c['name'] == 'calculator']
     settings = {
         'face': 'apps.user.week_clock.WeekClockApp',
         'apps': ['apps.user.%s.%s' % (n, _pascal(n)) for n in names],
@@ -416,8 +427,8 @@ def _write_json(path, obj):
 # --------------------------------------------------------------------------
 # 6. Run + render
 # --------------------------------------------------------------------------
-def run_trace(out_dir, script, args, dest, extra_env=()):
-    proc = _run_target(out_dir, script, args, extra_env=extra_env)
+def run_trace(out_dir, script, args, dest, apps=None):
+    proc = _run_target(out_dir, script, args, apps=apps)
     with open(dest, 'w') as fh:
         fh.write(proc.stdout)
     if proc.returncode != 0:
@@ -496,38 +507,50 @@ def main(argv=None):
                       ['lifecycle.json', '3', '--case', entry['label'], form],
                       os.path.join(raw, 'lifecycle_%s_%s.json'
                                    % (entry['label'], form)))
-    run_trace(out, 'workload.py', ['capacity', 'pool_frozen.tsv'],
-              os.path.join(raw, 'capacity_frozen.json'))
-    run_trace(out, 'workload.py', ['capacity', 'pool_uploaded.tsv'],
-              os.path.join(raw, 'capacity_uploaded.json'))
+    pools = {'frozen': frozen, 'uploaded': uploaded}
+    capacity = {form: [run_capacity(out, raw, form, pool, i)
+                       for i in range(args.repeats)]
+                for form, pool in pools.items()}
     run_trace(out, 'workload.py', ['reboot'],
               os.path.join(raw, 'reboot.json'))
     run_trace(out, 'workload.py', ['installed'],
-              os.path.join(raw, 'installed.json'))
+              os.path.join(raw, 'installed_with_uploads.json'))
+    flash, aside = os.path.join(FIXTURE, 'apps'), os.path.join(FIXTURE, 'aside')
+    os.rename(flash, aside)
+    try:
+        os.mkdir(flash)
+        run_trace(out, 'workload.py', ['installed'],
+                  os.path.join(raw, 'installed_without_uploads.json'))
+        os.rmdir(flash)
+    finally:
+        os.rename(aside, flash)
 
     # What each real app costs, each app/form in a fresh process. Only the
     # result row is kept: the boot rows before it repeat boot.json.
+    # The control is the script measuring an object that already exists.
     loadcost_recs = []
-    for name in sorted(c['name'] for c in candidates):
-        for form in ('frozen', 'uploaded'):
-            pkg = 'apps.user.' if form == 'frozen' else 'apps.'
-            spec = '%s%s.%s' % (pkg, name, _pascal(name))
-            mpy = mpy_sizes.get(name) if form == 'uploaded' else None
-            proc = _run_target(out, 'loadcost.py',
-                               [name, form, spec,
-                                '-' if mpy is None else str(mpy)])
-            rows = [json.loads(line) for line in proc.stdout.splitlines()
-                    if line.startswith('{"') and '"loadcost:%s"' % form in line]
-            rows = [r for r in rows if r.get('app') == name]
-            loadcost_recs.append(rows[-1] if rows else {
-                'stage': 'loadcost:' + form, 'status': 'failed', 'app': name,
-                'form': form, 'exception': 'NoResult'})
+    cases = [('control', 'control')] + [
+        (name, form) for name in sorted(c['name'] for c in candidates)
+        for form in ('frozen', 'uploaded')]
+    for name, form in cases:
+        pkg = 'apps.user.' if form == 'frozen' else 'apps.'
+        spec = '%s%s.%s' % (pkg, name, _pascal(name))
+        mpy = mpy_sizes.get(name) if form == 'uploaded' else None
+        proc = _run_target(out, 'loadcost.py',
+                           [name, form, spec,
+                            '-' if mpy is None else str(mpy)])
+        rows = [json.loads(line) for line in proc.stdout.splitlines()
+                if line.startswith('{"') and '"loadcost:%s"' % form in line]
+        rows = [r for r in rows if r.get('app') == name]
+        loadcost_recs.append(rows[-1] if rows else {
+            'stage': 'loadcost:' + form, 'status': 'failed', 'app': name,
+            'form': form, 'exception': 'NoResult'})
 
-    # Probe-overhead control: same small pool, largest-run probe disabled.
-    run_trace(out, 'workload.py', ['capacity', 'pool_small.tsv'],
+    # Probe-overhead control: same small pool, no allocator report.
+    run_trace(out, 'workload.py', ['capacity', 'frozen', 'pool_small.tsv'],
               os.path.join(raw, 'overhead_instrumented.json'))
     run_trace(out, 'workload.py',
-              ['capacity', 'pool_small.tsv', '--no-largest'],
+              ['capacity', 'frozen', 'pool_small.tsv', '--no-largest'],
               os.path.join(raw, 'overhead_control.json'))
 
     # Repeats for variance (boot trace is cheap and deterministic).
@@ -538,10 +561,8 @@ def main(argv=None):
         repeats.append(text)
 
     print('-- render --', file=sys.stderr)
-    pool_order = {'frozen': [r[0] for r in frozen],
-                  'uploaded': [r[0] for r in uploaded]}
     _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
-            repeats, args.repeats, pool_order, loadcost_recs)
+            repeats, args.repeats, capacity, loadcost_recs)
 
     if not args.keep:
         # The fixture and build intermediates are reproducible; keep them only
@@ -549,6 +570,40 @@ def main(argv=None):
         pass
     print('baseline written to %s' % out_dir, file=sys.stderr)
     return 0
+
+
+def run_capacity(out, raw, form, pool, i):
+    """Fill the heap, then restart with the apps that worked; return records.
+
+    An app counts as usable only if the fresh process restored it, in the same
+    form, and launched it twice.
+    """
+    def run(args, name, apps):
+        return profiler.parse_trace(run_trace(
+            out, 'workload.py', args,
+            os.path.join(raw, '%s_%s_%d.json' % (name, form, i)), apps=apps))
+    recs, inferred = _infer_limit(
+        run(['capacity', form, 'pool_%s.tsv' % form], 'capacity', []),
+        [row[0] for row in pool], form)
+    worked = working_apps(recs)
+    specs = {row[0]: row[4] for row in pool}
+    restored = run(['restore', form], 'restore', [specs[a] for a in worked])
+    ok = {step: {(r['kind'], r['spec'].startswith('apps.user.'))
+                 for r in restored
+                 if r.get('attempt') == step and r['status'] == 'ok'}
+          for step in ('restored', 'relaunched')}
+    missing = [a for a in worked
+               if (_pascal(a), form == 'frozen')
+               not in ok['restored'] & ok['relaunched']]
+    return recs + [{'stage': 'capacity:restored', 'form': form,
+                    'usable': len(worked) - len(missing), 'missing': missing,
+                    'inferred': inferred}]
+
+
+def working_apps(recs):
+    """Labels, in order, that launched, returned and launched again."""
+    return [r['app'] for r in recs
+            if r.get('attempt') == 'warm' and r.get('status') == 'ok']
 
 
 def _infer_limit(records, pool_labels, form):
@@ -621,7 +676,7 @@ def _render_memory(boot, recs):
              'App'.ljust(22) + '%10s%10s%12s%10s'
              % ('On B', 'Open B', 'On B', 'Open B')]
     lines.append('-' * len(lines[-1]))
-    by = {(r['app'], r['form']): r for r in recs}
+    by = {(r['app'], r['form']): r for r in recs if r['form'] != 'control'}
 
     def cells(rec):
         if rec is None:
@@ -645,10 +700,7 @@ def _render_memory(boot, recs):
 
 
 def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
-            repeats, n_repeats, pool_order=None, loadcost_recs=None):
-    sys.path.insert(0, HERE)
-    import profiler
-
+            repeats, n_repeats, capacity, loadcost_recs):
     def load(name):
         with open(os.path.join(raw, name)) as fh:
             return profiler.parse_trace(fh.read())
@@ -661,25 +713,6 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         if fname.startswith('lifecycle') and fname.endswith('.json'):
             lifecycle += load(fname)
     reboot = load('reboot.json')
-    cap_frozen = load('capacity_frozen.json')
-    cap_uploaded = load('capacity_uploaded.json')
-
-    # Host-side backstop: a trace truncated by heap pressure (the target could
-    # not write the records near the limit) gets an inferred limit from the
-    # deterministic pool order, marked as inferred. See _infer_limit.
-    inferred_sets = []
-    pool_order = pool_order or {}
-    for form, recs in (('frozen', cap_frozen), ('uploaded', cap_uploaded)):
-        labels = pool_order.get(form)
-        if not labels:
-            continue
-        fixed, was_inferred = _infer_limit(recs, labels, form)
-        if was_inferred:
-            inferred_sets.append(form)
-        if form == 'frozen':
-            cap_frozen = fixed
-        else:
-            cap_uploaded = fixed
 
     # Stage view: the canonical boot stages (boot.json), then the lifecycle
     # cycles and the reboot launches. The lifecycle/reboot runs re-boot in
@@ -705,8 +738,18 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         for rec in loadcost_recs or []:
             fh.write(json.dumps(rec) + '\n')
 
-    # Capacity view: both sets in one table (frozen first, then uploaded).
-    cap_text, sets = profiler.render_capacity_view(cap_frozen + cap_uploaded)
+    # Capacity view: the first run of each set, with the spread of all runs.
+    runs = {form: _capacity_runs(rows) for form, rows in capacity.items()}
+    cap_text, sets = profiler.render_capacity_view(
+        capacity['frozen'][0] + capacity['uploaded'][0],
+        launch_ms={form: '%d-%d' % (r['median_launch_ms_min'],
+                                    r['median_launch_ms_max'])
+                   for form, r in runs.items()})
+    cap_text += '\n' + '\n'.join(
+        '%s: %d runs, %s' % (form, len(r['runs']),
+                             'same result' if r['same_result']
+                             else 'RESULTS DIFFER')
+        for form, r in runs.items())
     _write(os.path.join(out_dir, 'report-capacity.txt'),
            cap_text + '\n' + CAPACITY_NOTE + '\n')
     print('\n\n'.join((memory_text, stage_text, cap_text, CAPACITY_NOTE)))
@@ -745,7 +788,12 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
                            'largest': start[-1]['largest']}
                           if start else None),
         'capacity': sets,
-        'capacity_inferred': inferred_sets,
+        'capacity_runs': runs,
+        'capacity_inferred': [form for form, rows in capacity.items()
+                              if any(run[-1]['inferred'] for run in rows)],
+        'installed_only': _installed_only(load),
+        'load_cost_control': next(r for r in loadcost_recs
+                                  if r['form'] == 'control'),
         'reboot': {'launched': reboot_ok, 'failed': reboot_failed},
         'probe_overhead': overhead,
         'repeat_variance': var,
@@ -783,9 +831,42 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
                 fixture_cfg)
 
 
+def _capacity_runs(rows):
+    """Limit, failures and launch time of each repeat, and their spread."""
+    runs, launches = [], {}
+    for recs in rows:
+        res = next(iter(profiler.compute_capacity(recs).values()))
+        runs.append({key: res.get(key) for key in (
+            'enabled', 'usable', 'not_restored', 'first_failure', 'launch_ms')})
+        for r in recs:
+            if r.get('attempt') in ('cold', 'warm') and r['status'] == 'ok':
+                launches.setdefault('%s %s' % (r['app'], r['attempt']),
+                                    []).append(r['launch_ms'])
+    medians = [r['launch_ms']['median'] for r in runs if r['launch_ms']]
+    results = [{k: v for k, v in r.items() if k != 'launch_ms'} for r in runs]
+    return {
+        'runs': runs,
+        'same_result': all(r == results[0] for r in results),
+        'median_launch_ms_min': min(medians),
+        'median_launch_ms_max': max(medians),
+        'launch_ms_by_app': launches,
+    }
+
+
+def _installed_only(load):
+    """Free bytes after the same boot with and without uploads on flash."""
+    out = {}
+    for case in ('with', 'without'):
+        rec = next(r for r in load('installed_%s_uploads.json' % case)
+                   if r.get('stage') == 'first_face_draw')
+        out[case + '_uploads'] = {k: rec[k] for k in ('free', 'largest')}
+    out['cost_bytes'] = (out['without_uploads']['free']
+                         - out['with_uploads']['free'])
+    return out
+
+
 def _variance(repeat_texts):
     """Post-boot free + largest across repeat runs (min/max/spread)."""
-    import profiler
     frees, larges = [], []
     for text in repeat_texts:
         for rec in profiler.parse_trace(text):

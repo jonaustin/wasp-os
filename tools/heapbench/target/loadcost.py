@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Measure one app's retained load cost in one form, in a fresh process.
 
-Run by the 32-bit unix port (or, later, on an authorized watch) from the
-fixture flash root::
+Run by the 32-bit unix port from the fixture flash root::
 
     micropython -X heapsize=<n> loadcost.py <label> <form> <spec> <mpy_bytes|->
 
@@ -51,6 +50,45 @@ def _origin_file(inst):
     return None, None
 
 
+class _Control:
+    """Exists before it is registered, so any cost it shows is the script's."""
+    NAME = 'Control'
+
+    def foreground(self):
+        pass
+
+
+def _measure(system, app, cls):
+    """Register and launch ``app``; return the free bytes around each step.
+
+    The new ring member is found by class name, which allocates nothing: a set
+    of the members seen before would sit on the heap being measured.
+    """
+    inst = launched = launch_exc = None
+    start = _free()
+    try:
+        system.register(app)
+    except Exception as exc:  # noqa: BLE001 - classify, never swallow
+        return start, None, None, None, type(exc).__name__, None
+    registered = _free()
+    for inst in system.launcher_ring:
+        if type(inst).__name__ == cls:
+            break
+    else:
+        return start, registered, None, None, 'NotInRing', None
+    try:
+        system.switch(inst)
+    except Exception as exc:  # noqa: BLE001
+        launch_exc = type(exc).__name__
+    launched = _free()
+    return start, registered, launched, inst, None, launch_exc
+
+
+def _free():
+    gc.collect()
+    return gc.mem_free()
+
+
 def main():
     import common
 
@@ -63,36 +101,23 @@ def main():
            else int(sys.argv[4]))
 
     tracer = common.Tracer(label='loadcost:' + form)
-    from standins import watch as _watch
-    from standins import machine as _machine
-    sys.modules['watch'] = _watch
-    sys.modules['machine'] = _machine
+    common.inject_standins()
     import appregistry
     appregistry.autoload_list = ()
     import wasp
     system = wasp.system
     system.register_defaults()
 
-    gc.collect()
-    free_before = gc.mem_free()
-
-    before = set(id(a) for a in system.launcher_ring)
-    before.update(id(a) for a in system.quick_ring)
-    exc_name = None
-    try:
-        system.register(spec)
-    except Exception as exc:  # noqa: BLE001 - classify, never swallow
-        exc_name = type(exc).__name__
-    inst = None
-    for ring in (system.launcher_ring, system.quick_ring):
-        for a in ring:
-            if id(a) not in before:
-                inst = a
-                break
-        if inst is not None:
-            break
-    if exc_name is None and inst is None:
-        exc_name = 'NotInRing'
+    # Dry run: temporaries this script leaves on the VM stack settle, and the
+    # app under test is then measured from a steady heap.
+    warm = _Control()
+    _measure(system, warm, '_Control')
+    system.launcher_ring.remove(warm)
+    app, cls = spec, spec[spec.rindex('.') + 1:]
+    if form == 'control':
+        app, cls = _Control(), '_Control'
+    (free_before, free_after_register, free_after_launch, inst, exc_name,
+     launch_exc) = _measure(system, app, cls)
     if exc_name is not None:
         _emit(tracer, {
             'stage': 'loadcost:' + form, 'status': 'failed', 'app': label,
@@ -100,17 +125,7 @@ def main():
             'exception': exc_name, 't_ms': 0, 'label': tracer._label})
         return
 
-    gc.collect()
-    free_after_register = gc.mem_free()
     origin_file, origin_via = _origin_file(inst)
-
-    launch_exc = None
-    try:
-        system.switch(inst)
-    except Exception as exc:  # noqa: BLE001
-        launch_exc = type(exc).__name__
-    gc.collect()
-    free_after_launch = gc.mem_free()
 
     _emit(tracer, {
         'stage': 'loadcost:' + form, 'status': 'ok', 'app': label,

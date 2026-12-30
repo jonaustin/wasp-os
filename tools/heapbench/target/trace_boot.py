@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Boot-stage heap trace for the heapbench 32-bit target.
 
-Run by the 32-bit unix port (or, later, on an authorized watch via
-``wasptool exec``) from the fixture flash root::
+Run by the 32-bit unix port from the fixture flash root::
 
     micropython -X heapsize=<n> trace_boot.py
 
@@ -16,10 +15,6 @@ mirror a real boot, in order:
 under the stand-ins (the real drivers are frozen but never imported; the
 stand-in display has no controller), so they are emitted as ``unavailable`` or
 clearly-labelled ``simulated`` records -- never invented.
-
-The script is also the documented path to an equivalent trace on hardware: the
-same records come out, with ``drivers``/``graphics`` measured instead of
-unavailable, once a physical watch is authorized.
 """
 
 import sys

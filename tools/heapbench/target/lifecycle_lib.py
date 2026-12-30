@@ -8,8 +8,7 @@ script put ~7 KB of its own bytecode on the GC heap -- probe footprint, not
 OS behaviour -- enough to fail an uploaded app's second cycle. This module
 is imported, not run; ``trace_lifecycle.py`` calls ``main()``.
 
-Run by the 32-bit unix port (or, later, on an authorized watch via
-``wasptool exec``) from the fixture flash root. ``bench.py`` runs one fresh
+Run by the 32-bit unix port from the fixture flash root. ``bench.py`` runs one fresh
 process per app/form so an uploaded app's first use and repeated cycles are
 measured on a clean heap, plus one overview process::
 
