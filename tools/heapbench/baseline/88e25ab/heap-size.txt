@@ -1,8 +1,8 @@
 # PineTime MicroPython heap limit, derived from the checked-in linker
 # scripts (see derive_heap_size.sh header for the script order and the
 # argument that _heap_size is a board constant, not a build output).
-generated_utc=2026-12-30T09:07:08.459898+00:00
-repo_head=8e762c99cb05bd0916221febde54cb3536628958
+generated_utc=2026-12-30T10:06:25.329074+00:00
+repo_head=88e25ab6446f19f30d1f3d96c28a5ec8821bd6cf
 micropython_rev=61d3d728c08f242cb1c6b08694405e32ae49fb9d
 wasp_toml_sha256=fa91a5004a89aac9b3ea3ac3033ef26b7566218481deb319733675babef56b33
 

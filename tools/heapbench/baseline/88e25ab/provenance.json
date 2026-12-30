@@ -1,7 +1,7 @@
 {
   "appregistry_sha256": "26a505830d033d9b131557cf62fc3df16198d08da3db19b7a3062ae267141349",
   "config": "baseline",
-  "config_hash": "72904510aacea1fb",
+  "config_hash": "5b9c882f060de221",
   "emitter": {
     "MICROPY_EMIT_X86": 1,
     "note": "-m32 defines __i386__ -> MICROPY_EMIT_X86=1 (ports/unix/mpconfigport.h)"
@@ -104,8 +104,8 @@
   ],
   "micropython_sha": "61d3d728c08f242cb1c6b08694405e32ae49fb9d",
   "repo": {
-    "describe": "8e762c9",
-    "sha": "8e762c99cb05bd0916221febde54cb3536628958"
+    "describe": "88e25ab",
+    "sha": "88e25ab6446f19f30d1f3d96c28a5ec8821bd6cf"
   },
   "wasp_toml_sha256": "fa91a5004a89aac9b3ea3ac3033ef26b7566218481deb319733675babef56b33"
 }

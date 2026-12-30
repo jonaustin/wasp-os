@@ -1,0 +1,11 @@
+{"text": "heapbench lifecycle trace: 32-bit unix MicroPython under stand-ins; enable/launch/exit/disable + repeated cycles, reference inspection.", "kind": "note", "t_ms": 324038665, "label": "lifecycle"}
+{"t_ms": 324038669, "stage": "interpreter", "free": 32080, "low": null, "status": "ok", "delta": null, "label": "lifecycle", "largest": 4064}
+{"largest": 4064, "stage": "graphics_fonts", "delta": 9696, "label": "lifecycle", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 324038673, "low": null, "status": "ok", "free": 22384}
+{"t_ms": 324038678, "stage": "manager", "free": 13280, "low": null, "status": "ok", "delta": 9104, "label": "lifecycle", "largest": 4064}
+{"t_ms": 324038690, "stage": "registered_defaults", "free": 5520, "low": null, "status": "ok", "delta": 7760, "label": "lifecycle", "largest": 4064}
+{"t_ms": 324038694, "stage": "restored_settings", "free": 4304, "low": null, "status": "ok", "delta": 1216, "label": "lifecycle", "largest": 2944}
+{"t_ms": 324038726, "stage": "first_face_draw", "free": 4272, "low": 0, "status": "ok", "delta": 32, "label": "lifecycle", "largest": 2400}
+{"largest": 2368, "stage": "lifecycle:face_switch:to", "delta": 96, "label": "lifecycle", "face_switch": "to", "t_ms": 324038756, "low": 0, "status": "ok", "free": 4176}
+{"largest": 2080, "stage": "lifecycle:face_switch:back", "delta": 0, "label": "lifecycle", "face_switch": "back", "t_ms": 324038789, "low": null, "status": "ok", "free": 4176}
+{"both_launch": true, "status": "ok", "t_ms": 324039030, "second_launches_after": true, "largest": 560, "shared_loaded": true, "delta": 1872, "label": "lifecycle", "low": null, "free": 2304, "shared_module": "fonts", "shared_survives_disable": true, "stage": "lifecycle:shared_import"}
+{"text": "shared import verified: fonts loaded=True both_launch=True survives_disable=True second_launches=True", "kind": "note", "t_ms": 324039030, "label": "lifecycle"}
