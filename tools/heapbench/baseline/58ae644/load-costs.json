@@ -1,64 +1,64 @@
 [
   {
-    "t_ms": 324043017,
+    "t_ms": 329075095,
     "stage": "interpreter",
-    "free": 37664,
+    "free": 38096,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:frozen",
-    "largest": 29328
+    "largest": 29760
   },
   {
-    "largest": 25728,
+    "largest": 25856,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 10000,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324043021,
+    "t_ms": 329075099,
     "low": null,
     "status": "ok",
-    "free": 27968
+    "free": 28096
   },
   {
-    "t_ms": 324043026,
+    "t_ms": 329075102,
     "stage": "manager",
-    "free": 18752,
+    "free": 18880,
     "low": null,
     "status": "ok",
     "delta": 9216,
     "label": "loadcost:frozen",
-    "largest": 16944
+    "largest": 17072
   },
   {
-    "t_ms": 324043038,
+    "t_ms": 329075113,
     "stage": "registered_defaults",
-    "free": 11056,
+    "free": 11168,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:frozen",
-    "largest": 10462
+    "largest": 10576
   },
   {
-    "t_ms": 324043042,
+    "t_ms": 329075117,
     "stage": "restored_settings",
-    "free": 9840,
+    "free": 9952,
     "low": null,
     "status": "ok",
     "delta": 1216,
     "label": "loadcost:frozen",
-    "largest": 8480
+    "largest": 8592
   },
   {
-    "t_ms": 324043072,
+    "t_ms": 329075147,
     "stage": "first_face_draw",
-    "free": 9808,
-    "low": 0,
+    "free": 9920,
+    "low": 16,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:frozen",
-    "largest": 7936
+    "largest": 8048
   },
   {
     "spec": "apps.user.terminal.TerminalApp",
@@ -69,75 +69,75 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": null,
-    "free_before": 10000,
-    "free_after_launch": 8320,
+    "free_before": 10112,
+    "free_after_launch": 9024,
     "origin_file": "apps/user/terminal.py",
     "delta_register": 624,
-    "free_after_register": 9376,
+    "free_after_register": 9488,
     "t_ms": 0,
     "label": "loadcost:frozen",
-    "delta_launch": 1680
+    "delta_launch": 1088
   },
   {
-    "t_ms": 324043326,
+    "t_ms": 329075409,
     "stage": "interpreter",
-    "free": 37648,
+    "free": 38080,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:uploaded",
-    "largest": 29312
+    "largest": 29760
   },
   {
-    "largest": 25712,
+    "largest": 25840,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 10000,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324043330,
+    "t_ms": 329075414,
     "low": null,
     "status": "ok",
-    "free": 27952
+    "free": 28080
   },
   {
-    "t_ms": 324043334,
+    "t_ms": 329075417,
     "stage": "manager",
-    "free": 18736,
+    "free": 18864,
     "low": null,
     "status": "ok",
     "delta": 9216,
     "label": "loadcost:uploaded",
-    "largest": 16928
+    "largest": 17056
   },
   {
-    "t_ms": 324043345,
+    "t_ms": 329075428,
     "stage": "registered_defaults",
-    "free": 11040,
+    "free": 11152,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:uploaded",
-    "largest": 10447
+    "largest": 10560
   },
   {
-    "t_ms": 324043349,
+    "t_ms": 329075432,
     "stage": "restored_settings",
-    "free": 9824,
+    "free": 9936,
     "low": null,
     "status": "ok",
     "delta": 1216,
     "label": "loadcost:uploaded",
-    "largest": 8464
+    "largest": 8576
   },
   {
-    "t_ms": 324043379,
+    "t_ms": 329075462,
     "stage": "first_face_draw",
-    "free": 9792,
-    "low": 16,
+    "free": 9904,
+    "low": 0,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:uploaded",
-    "largest": 7920
+    "largest": 8032
   },
   {
     "spec": "apps.terminal.TerminalApp",
@@ -148,75 +148,75 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": 1716,
-    "free_before": 9984,
-    "free_after_launch": 7152,
+    "free_before": 10096,
+    "free_after_launch": 7856,
     "origin_file": "apps/terminal.mpy",
-    "delta_register": 1776,
-    "free_after_register": 8208,
+    "delta_register": 1648,
+    "free_after_register": 8448,
     "t_ms": 0,
     "label": "loadcost:uploaded",
-    "delta_launch": 2832
+    "delta_launch": 2240
   },
   {
-    "t_ms": 324043700,
+    "t_ms": 329075707,
     "stage": "interpreter",
-    "free": 37664,
+    "free": 38096,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:frozen",
-    "largest": 29328
+    "largest": 29760
   },
   {
-    "largest": 25728,
+    "largest": 25712,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 10144,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324043704,
+    "t_ms": 329075712,
     "low": null,
     "status": "ok",
-    "free": 27968
+    "free": 27952
   },
   {
-    "t_ms": 324043708,
+    "t_ms": 329075715,
     "stage": "manager",
-    "free": 18752,
+    "free": 18864,
     "low": null,
     "status": "ok",
-    "delta": 9216,
+    "delta": 9088,
     "label": "loadcost:frozen",
-    "largest": 16944
+    "largest": 17056
   },
   {
-    "t_ms": 324043719,
+    "t_ms": 329075726,
     "stage": "registered_defaults",
-    "free": 11056,
+    "free": 11152,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:frozen",
-    "largest": 10462
+    "largest": 10560
   },
   {
-    "t_ms": 324043723,
+    "t_ms": 329075730,
     "stage": "restored_settings",
-    "free": 9904,
+    "free": 10000,
     "low": null,
     "status": "ok",
     "delta": 1152,
     "label": "loadcost:frozen",
-    "largest": 8544
+    "largest": 8640
   },
   {
-    "t_ms": 324043754,
+    "t_ms": 329075761,
     "stage": "first_face_draw",
-    "free": 9872,
+    "free": 9968,
     "low": 0,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:frozen",
-    "largest": 8000
+    "largest": 8096
   },
   {
     "spec": "apps.user.calculator.CalculatorApp",
@@ -227,75 +227,75 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": null,
-    "free_before": 10064,
-    "free_after_launch": 9024,
+    "free_before": 10160,
+    "free_after_launch": 9712,
     "origin_file": "apps/user/calculator.py",
     "delta_register": 464,
-    "free_after_register": 9600,
+    "free_after_register": 9696,
     "t_ms": 0,
     "label": "loadcost:frozen",
-    "delta_launch": 1040
+    "delta_launch": 448
   },
   {
-    "t_ms": 324043942,
+    "t_ms": 329075961,
     "stage": "interpreter",
-    "free": 37648,
+    "free": 37776,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:uploaded",
-    "largest": 29296
+    "largest": 29440
   },
   {
-    "largest": 25712,
+    "largest": 25696,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 9840,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324043946,
+    "t_ms": 329075965,
     "low": null,
     "status": "ok",
-    "free": 27952
+    "free": 27936
   },
   {
-    "t_ms": 324043950,
+    "t_ms": 329075968,
     "stage": "manager",
-    "free": 18736,
+    "free": 18848,
     "low": null,
     "status": "ok",
-    "delta": 9216,
+    "delta": 9088,
     "label": "loadcost:uploaded",
-    "largest": 16928
+    "largest": 17040
   },
   {
-    "t_ms": 324043962,
+    "t_ms": 329075979,
     "stage": "registered_defaults",
-    "free": 11040,
+    "free": 11136,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:uploaded",
-    "largest": 10447
+    "largest": 10543
   },
   {
-    "t_ms": 324043967,
+    "t_ms": 329075983,
     "stage": "restored_settings",
-    "free": 9824,
+    "free": 9920,
     "low": null,
     "status": "ok",
     "delta": 1216,
     "label": "loadcost:uploaded",
-    "largest": 8464
+    "largest": 8560
   },
   {
-    "t_ms": 324043997,
+    "t_ms": 329076014,
     "stage": "first_face_draw",
-    "free": 9792,
+    "free": 9888,
     "low": 16,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:uploaded",
-    "largest": 7920
+    "largest": 8016
   },
   {
     "spec": "apps.calculator.CalculatorApp",
@@ -306,75 +306,75 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": 1746,
-    "free_before": 9984,
-    "free_after_launch": 7376,
+    "free_before": 10080,
+    "free_after_launch": 8064,
     "origin_file": "apps/calculator.mpy",
     "delta_register": 1904,
-    "free_after_register": 8080,
+    "free_after_register": 8176,
     "t_ms": 0,
     "label": "loadcost:uploaded",
-    "delta_launch": 2608
+    "delta_launch": 2016
   },
   {
-    "t_ms": 324044189,
+    "t_ms": 329076208,
     "stage": "interpreter",
-    "free": 37664,
+    "free": 38096,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:frozen",
-    "largest": 29312
+    "largest": 29760
   },
   {
-    "largest": 25728,
+    "largest": 25712,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 10144,
     "label": "loadcost:frozen",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324044193,
+    "t_ms": 329076212,
     "low": null,
     "status": "ok",
-    "free": 27968
+    "free": 27952
   },
   {
-    "t_ms": 324044198,
+    "t_ms": 329076215,
     "stage": "manager",
-    "free": 18752,
+    "free": 18864,
     "low": null,
     "status": "ok",
-    "delta": 9216,
+    "delta": 9088,
     "label": "loadcost:frozen",
-    "largest": 16944
+    "largest": 17056
   },
   {
-    "t_ms": 324044209,
+    "t_ms": 329076227,
     "stage": "registered_defaults",
-    "free": 11056,
+    "free": 11152,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:frozen",
-    "largest": 10462
+    "largest": 10560
   },
   {
-    "t_ms": 324044214,
+    "t_ms": 329076231,
     "stage": "restored_settings",
-    "free": 9840,
+    "free": 9936,
     "low": null,
     "status": "ok",
     "delta": 1216,
     "label": "loadcost:frozen",
-    "largest": 8480
+    "largest": 8576
   },
   {
-    "t_ms": 324044244,
+    "t_ms": 329076261,
     "stage": "first_face_draw",
-    "free": 9808,
+    "free": 9904,
     "low": 0,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:frozen",
-    "largest": 7936
+    "largest": 8032
   },
   {
     "spec": "apps.user.pixel_clock.PixelClockApp",
@@ -385,75 +385,75 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": null,
-    "free_before": 10000,
-    "free_after_launch": 9024,
+    "free_before": 10096,
+    "free_after_launch": 9120,
     "origin_file": "apps/user/pixel_clock.py",
     "delta_register": 768,
-    "free_after_register": 9232,
+    "free_after_register": 9328,
     "t_ms": 0,
     "label": "loadcost:frozen",
     "delta_launch": 976
   },
   {
-    "t_ms": 324044506,
+    "t_ms": 329076514,
     "stage": "interpreter",
-    "free": 37648,
+    "free": 37776,
     "low": null,
     "status": "ok",
     "delta": null,
     "label": "loadcost:uploaded",
-    "largest": 29296
+    "largest": 29440
   },
   {
-    "largest": 25712,
+    "largest": 25696,
     "stage": "graphics_fonts",
-    "delta": 9696,
+    "delta": 9840,
     "label": "loadcost:uploaded",
     "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init",
-    "t_ms": 324044510,
+    "t_ms": 329076518,
     "low": null,
     "status": "ok",
-    "free": 27952
+    "free": 27936
   },
   {
-    "t_ms": 324044514,
+    "t_ms": 329076521,
     "stage": "manager",
-    "free": 18736,
+    "free": 18848,
     "low": null,
     "status": "ok",
-    "delta": 9216,
+    "delta": 9088,
     "label": "loadcost:uploaded",
-    "largest": 16928
+    "largest": 17040
   },
   {
-    "t_ms": 324044526,
+    "t_ms": 329076532,
     "stage": "registered_defaults",
-    "free": 11040,
+    "free": 11136,
     "low": null,
     "status": "ok",
-    "delta": 7696,
+    "delta": 7712,
     "label": "loadcost:uploaded",
-    "largest": 10447
+    "largest": 10543
   },
   {
-    "t_ms": 324044531,
+    "t_ms": 329076536,
     "stage": "restored_settings",
-    "free": 9824,
+    "free": 9920,
     "low": null,
     "status": "ok",
     "delta": 1216,
     "label": "loadcost:uploaded",
-    "largest": 8464
+    "largest": 8560
   },
   {
-    "t_ms": 324044561,
+    "t_ms": 329076566,
     "stage": "first_face_draw",
-    "free": 9792,
+    "free": 9888,
     "low": 16,
     "status": "ok",
     "delta": 32,
     "label": "loadcost:uploaded",
-    "largest": 7920
+    "largest": 8016
   },
   {
     "spec": "apps.pixel_clock.PixelClockApp",
@@ -464,13 +464,13 @@
     "launch_exception": null,
     "origin_via": "__globals__",
     "mpy_bytes": 2407,
-    "free_before": 9984,
-    "free_after_launch": 6448,
+    "free_before": 10080,
+    "free_after_launch": 7136,
     "origin_file": "apps/pixel_clock.mpy",
     "delta_register": 2736,
-    "free_after_register": 7248,
+    "free_after_register": 7344,
     "t_ms": 0,
     "label": "loadcost:uploaded",
-    "delta_launch": 3536
+    "delta_launch": 2944
   }
 ]

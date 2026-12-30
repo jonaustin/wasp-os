@@ -1,0 +1,14 @@
+{"text": "heapbench capacity workload: 32-bit unix MicroPython under stand-ins; mode=reboot", "kind": "note", "t_ms": 329074459, "label": "workload:reboot"}
+{"t_ms": 329074462, "stage": "interpreter", "free": 33104, "low": null, "status": "ok", "delta": null, "label": "workload:reboot", "largest": 4944}
+{"largest": 4944, "stage": "graphics_fonts", "delta": 9696, "label": "workload:reboot", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 329074465, "low": null, "status": "ok", "free": 23408}
+{"t_ms": 329074468, "stage": "manager", "free": 14192, "low": null, "status": "ok", "delta": 9216, "label": "workload:reboot", "largest": 4944}
+{"t_ms": 329074480, "stage": "registered_defaults", "free": 6480, "low": null, "status": "ok", "delta": 7712, "label": "workload:reboot", "largest": 4944}
+{"t_ms": 329074484, "stage": "restored_settings", "free": 5264, "low": null, "status": "ok", "delta": 1216, "label": "workload:reboot", "largest": 3904}
+{"t_ms": 329074514, "stage": "first_face_draw", "free": 5232, "low": 0, "status": "ok", "delta": 32, "label": "workload:reboot", "largest": 3360}
+{"app": "About", "kind": "app", "spec": "apps.system.about", "mpy_bytes": null, "exception": "AttributeError", "label": "workload:reboot", "form": "frozen", "attempt": "reboot", "status": "failed", "t_ms": 0, "stage": "app:About:reboot"}
+{"spec": "apps.user.calculator", "status": "ok", "t_ms": 329074548, "largest": 3392, "mpy_bytes": null, "kind": "app", "delta": 480, "label": "workload:reboot", "low": 0, "free": 4752, "launch_ms": 29, "attempt": "reboot", "app": "Calc", "form": "frozen", "stage": "app:Calc:reboot"}
+{"spec": "apps.user.heart", "status": "ok", "t_ms": 329074599, "largest": 528, "mpy_bytes": null, "kind": "app", "delta": 1280, "label": "workload:reboot", "low": 0, "free": 3472, "launch_ms": 20, "attempt": "reboot", "app": "Heart", "form": "frozen", "stage": "app:Heart:reboot"}
+{"spec": "apps.system.settings", "status": "ok", "t_ms": 329074654, "largest": 3392, "mpy_bytes": null, "kind": "app", "delta": -1248, "label": "workload:reboot", "low": 0, "free": 4720, "launch_ms": 24, "attempt": "reboot", "app": "Settings", "form": "frozen", "stage": "app:Settings:reboot"}
+{"app": "Software", "kind": "app", "spec": "apps.system.software", "mpy_bytes": null, "exception": "MemoryError", "label": "workload:reboot", "form": "frozen", "attempt": "reboot", "status": "failed", "t_ms": 0, "stage": "app:Software:reboot"}
+{"app": "Stopclock", "kind": "app", "spec": "apps.user.stopwatch", "mpy_bytes": null, "exception": "AttributeError", "label": "workload:reboot", "form": "frozen", "attempt": "reboot", "status": "failed", "t_ms": 0, "stage": "app:Stopclock:reboot"}
+{"text": "reboot verified 3 launcher apps, 3 failed: About,Software,Stopclock", "t_ms": 329074692, "label": "workload:reboot", "kind": "note", "reboot_failed": ["About", "Software", "Stopclock"], "reboot_launched": 3}

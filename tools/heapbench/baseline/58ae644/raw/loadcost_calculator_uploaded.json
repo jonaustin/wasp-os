@@ -1,0 +1,7 @@
+{"t_ms": 329075961, "stage": "interpreter", "free": 37776, "low": null, "status": "ok", "delta": null, "label": "loadcost:uploaded", "largest": 29440}
+{"largest": 25696, "stage": "graphics_fonts", "delta": 9840, "label": "loadcost:uploaded", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 329075965, "low": null, "status": "ok", "free": 27936}
+{"t_ms": 329075968, "stage": "manager", "free": 18848, "low": null, "status": "ok", "delta": 9088, "label": "loadcost:uploaded", "largest": 17040}
+{"t_ms": 329075979, "stage": "registered_defaults", "free": 11136, "low": null, "status": "ok", "delta": 7712, "label": "loadcost:uploaded", "largest": 10543}
+{"t_ms": 329075983, "stage": "restored_settings", "free": 9920, "low": null, "status": "ok", "delta": 1216, "label": "loadcost:uploaded", "largest": 8560}
+{"t_ms": 329076014, "stage": "first_face_draw", "free": 9888, "low": 16, "status": "ok", "delta": 32, "label": "loadcost:uploaded", "largest": 8016}
+{"spec": "apps.calculator.CalculatorApp", "stage": "loadcost:uploaded", "status": "ok", "form": "uploaded", "app": "calculator", "launch_exception": null, "origin_via": "__globals__", "mpy_bytes": 1746, "free_before": 10080, "free_after_launch": 8064, "origin_file": "apps/calculator.mpy", "delta_register": 1904, "free_after_register": 8176, "t_ms": 0, "label": "loadcost:uploaded", "delta_launch": 2016}

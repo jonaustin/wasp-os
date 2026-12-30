@@ -1,8 +1,8 @@
 {
-  "generated_utc": "2026-12-30T10:06:55.373982+00:00",
-  "repo_rev": "88e25ab",
-  "repo_rev_full": "88e25ab6446f19f30d1f3d96c28a5ec8821bd6cf",
-  "tools_sha256": "93808c012cc54674f3527b876aa33af2b670707158a2f4e1b402df38d6a5226d",
+  "generated_utc": "2026-12-30T11:30:47.321728+00:00",
+  "repo_rev": "58ae644",
+  "repo_rev_full": "58ae644d1efba96f486175a9e4d199d87f3d5688",
+  "tools_sha256": "3b8da4bd545131b163b4d806f13737115e0cb7fa83a0bffa2daf827530606b06",
   "heap_size_bytes": 42528,
   "appregistry_sha256": "26a505830d033d9b131557cf62fc3df16198d08da3db19b7a3062ae267141349",
   "candidates": {
@@ -24,9 +24,9 @@
       "exhausted": true,
       "launch_ms": {
         "n": 5,
-        "min": 9,
+        "min": 10,
         "median": 23,
-        "max": 33
+        "max": 34
       }
     },
     "uploaded": {
@@ -34,18 +34,13 @@
       "enabled": 3,
       "usable": 3,
       "failed": 2,
-      "not_attempted": 43,
+      "not_attempted": 44,
       "first_failure": {
         "label": "flashlight",
         "exception": "MemoryError",
         "stage": "register"
       },
       "exhausted": true,
-      "limit": {
-        "first_failure": "flashlight",
-        "exception": "MemoryError",
-        "reserve_at": "resistor_clock"
-      },
       "launch_ms": {
         "n": 3,
         "min": 21,
@@ -65,7 +60,7 @@
   },
   "probe_overhead": {
     "stages_compared": 16,
-    "wall_ms_instrumented_minus_control": 13,
+    "wall_ms_instrumented_minus_control": 11,
     "free_bytes_instrumented_minus_control": 0
   },
   "repeat_variance": {

@@ -1,0 +1,7 @@
+{"t_ms": 329076208, "stage": "interpreter", "free": 38096, "low": null, "status": "ok", "delta": null, "label": "loadcost:frozen", "largest": 29760}
+{"largest": 25712, "stage": "graphics_fonts", "delta": 10144, "label": "loadcost:frozen", "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init", "t_ms": 329076212, "low": null, "status": "ok", "free": 27952}
+{"t_ms": 329076215, "stage": "manager", "free": 18864, "low": null, "status": "ok", "delta": 9088, "label": "loadcost:frozen", "largest": 17056}
+{"t_ms": 329076227, "stage": "registered_defaults", "free": 11152, "low": null, "status": "ok", "delta": 7712, "label": "loadcost:frozen", "largest": 10560}
+{"t_ms": 329076231, "stage": "restored_settings", "free": 9936, "low": null, "status": "ok", "delta": 1216, "label": "loadcost:frozen", "largest": 8576}
+{"t_ms": 329076261, "stage": "first_face_draw", "free": 9904, "low": 0, "status": "ok", "delta": 32, "label": "loadcost:frozen", "largest": 8032}
+{"spec": "apps.user.pixel_clock.PixelClockApp", "stage": "loadcost:frozen", "status": "ok", "form": "frozen", "app": "pixel_clock", "launch_exception": null, "origin_via": "__globals__", "mpy_bytes": null, "free_before": 10096, "free_after_launch": 9120, "origin_file": "apps/user/pixel_clock.py", "delta_register": 768, "free_after_register": 9328, "t_ms": 0, "label": "loadcost:frozen", "delta_launch": 976}

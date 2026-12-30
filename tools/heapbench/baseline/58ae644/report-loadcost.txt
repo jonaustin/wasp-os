@@ -1,5 +1,5 @@
 Application    Frozen B  Uploaded B  .mpy B
 -------------------------------------------
-terminal            624        1776      1716
+terminal            624        1648      1716
 calculator          464        1904      1746
 pixel_clock         768        2736      2407
