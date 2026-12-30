@@ -89,15 +89,34 @@ def _shell_quote(s):
 # --------------------------------------------------------------------------
 # 1. Heap limit
 # --------------------------------------------------------------------------
+def _cached_heap_rev(path):
+    """The repo_head= line of a heap-size.txt, or None if absent/unreadable."""
+    try:
+        with open(path) as fh:
+            for line in fh:
+                if line.startswith('repo_head='):
+                    return line.split('=', 1)[1].strip()
+    except OSError:
+        pass
+    return None
+
+
 def derive_heap_size():
     """Return the PineTime heap size in bytes, deriving it if needed.
 
     ``derive_heap_size.sh`` writes ``build-heapbench/heap-size.txt`` from the
-    checked-in linker scripts (no Arm toolchain needed). Delete that file (or
-    run the script) to force a re-derivation after board-config changes.
+    checked-in linker scripts (no Arm toolchain needed). The file records the
+    repo revision it was derived at, so re-derive when that is not the current
+    HEAD: a cache generated at another commit must never be copied into a
+    baseline measured at this one (the baseline's heap-size.txt repo_head has
+    to agree with summary.json's repo_rev_full). Delete the file to force a
+    re-derivation after board-config changes.
     """
     out = os.path.join(BUILD, 'heap-size.txt')
-    if not os.path.exists(out):
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO,
+                          capture_output=True, text=True,
+                          check=True).stdout.strip()
+    if not os.path.exists(out) or _cached_heap_rev(out) != head:
         subprocess.run(['bash', os.path.join(HERE, 'derive_heap_size.sh')],
                        check=True)
     size = None

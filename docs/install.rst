@@ -670,10 +670,11 @@ contacts a watch.
 
 It needs Docker, as :ref:`Building with Docker` does, plus -- on Apple
 silicon -- Rosetta, because the 32-bit target is a ``linux/amd64`` container.
-The first run fetches the MicroPython submodules and builds the target, which
-takes a few minutes; later runs reuse the cache under ``build-heapbench/``.
-Fetch the submodules once with ``make submodules``, then measure the tree as it
-stands:
+Run ``make submodules`` first: the build needs the MicroPython submodule
+checked out and stops without it -- the build initialises only
+``lib/micropython-lib`` on its own. The first run then builds the 32-bit
+target, which takes a few minutes; later runs reuse the cache under
+``build-heapbench/``. Then measure the tree as it stands:
 
 .. code-block:: sh
 
