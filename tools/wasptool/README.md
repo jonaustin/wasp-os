@@ -43,7 +43,7 @@ wasptool gallery add photo.jpg      # put an image in the Gallery app, cropped t
 wasptool gallery                    # the images ("remove NAME" takes one out)
 wasptool app                        # the apps and watch faces, built in or uploaded
 wasptool app push myapp.py          # compile, upload and turn on an app or a face
-wasptool app switch                 # move uploads the firmware now has built in to those copies
+wasptool app switch                 # use built-in versions of matching uploads and delete the uploads
 wasptool push apps/snake.py         # copy a file to the watch
 wasptool pull alarms.txt            # and back
 wasptool eval "print(wasp.watch.battery.voltage_mv())"
