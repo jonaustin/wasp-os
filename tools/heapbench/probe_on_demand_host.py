@@ -103,17 +103,12 @@ def _gen_fixture_for_revision(revision):
 
     For the current revision, use bench.gen_fixture(). For an older revision,
     we need to check out that revision first, overlay the probe files,
-    generate, then restore.
-    """
-    # Save the probe files before checking out (they won't exist on old revs)
-    probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
-    variant_toml_src = os.path.join(
-        HERE, 'fixture_wasp_toml_with_flashlight.toml')
-    with open(probe_src, 'rb') as fh:
-        probe_content = fh.read()
-    with open(variant_toml_src, 'rb') as fh:
-        variant_toml_content = fh.read()
+    generate. The caller is responsible for calling _restore_revision()
+    after the build and probe run.
 
+    Returns (user_apps, original_ref) where original_ref is None if no
+    checkout was needed, or the ref to restore.
+    """
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
         ['git', 'rev-parse', 'HEAD'], cwd=REPO,
@@ -124,7 +119,7 @@ def _gen_fixture_for_revision(revision):
 
     original_ref = None
     if current_rev != target_rev:
-        # Save the current ref so we can restore it
+        # Save the current ref so we can restore it later
         ref_result = subprocess.run(
             ['git', 'symbolic-ref', '--short', 'HEAD'], cwd=REPO,
             capture_output=True, text=True, check=False)
@@ -138,6 +133,14 @@ def _gen_fixture_for_revision(revision):
 
         # Overlay the probe files onto the checked-out revision
         # (the old revision doesn't have them)
+        probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
+        variant_toml_src = os.path.join(
+            HERE, 'fixture_wasp_toml_with_flashlight.toml')
+        with open(probe_src, 'rb') as fh:
+            probe_content = fh.read()
+        with open(variant_toml_src, 'rb') as fh:
+            variant_toml_content = fh.read()
+
         probe_dst = os.path.join(REPO, 'tools', 'heapbench', 'target',
                                  'probe_on_demand.py')
         os.makedirs(os.path.dirname(probe_dst), exist_ok=True)
@@ -167,51 +170,58 @@ def _gen_fixture_for_revision(revision):
             print('overlaid build_target.sh (added probe to TARGET_MODULES)',
                   file=sys.stderr)
 
-    try:
-        # Now generate the fixture using bench.py's gen_fixture
-        sys.path.insert(0, HERE)
-        import bench
-        candidates = bench.enumerate_candidates()
-        fillers = bench.gen_fillers()
-        user_apps = bench.gen_fixture(candidates, fillers)
-        print('frozen user apps: %d' % len(user_apps), file=sys.stderr)
+    # Now generate the fixture using bench.py's gen_fixture
+    sys.path.insert(0, HERE)
+    import bench
+    candidates = bench.enumerate_candidates()
+    fillers = bench.gen_fillers()
+    user_apps = bench.gen_fixture(candidates, fillers)
+    print('frozen user apps: %d' % len(user_apps), file=sys.stderr)
 
-        # Copy wasp/apps/system/ into the fixture so About is scanned
-        system_src = os.path.join(REPO, 'wasp', 'apps', 'system')
-        system_dst = os.path.join(FIXTURE, 'wasp', 'apps', 'system')
-        if os.path.exists(system_dst):
-            shutil.rmtree(system_dst)
-        shutil.copytree(system_src, system_dst)
-        print('copied wasp/apps/system/ into fixture', file=sys.stderr)
+    # Copy wasp/apps/system/ into the fixture so About is scanned
+    system_src = os.path.join(REPO, 'wasp', 'apps', 'system')
+    system_dst = os.path.join(FIXTURE, 'wasp', 'apps', 'system')
+    if os.path.exists(system_dst):
+        shutil.rmtree(system_dst)
+    shutil.copytree(system_src, system_dst)
+    print('copied wasp/apps/system/ into fixture', file=sys.stderr)
 
-        # Copy the variant wasp.toml (with Flashlight) and re-run
-        # configure_wasp_apps.py so Flashlight is in on_demand_list
-        variant_toml = os.path.join(
-            HERE, 'fixture_wasp_toml_with_flashlight.toml')
-        shutil.copy(variant_toml, os.path.join(FIXTURE, 'wasp.toml'))
-        print('copied variant wasp.toml into fixture', file=sys.stderr)
+    # Copy the variant wasp.toml (with Flashlight) and re-run
+    # configure_wasp_apps.py so Flashlight is in on_demand_list
+    variant_toml = os.path.join(
+        HERE, 'fixture_wasp_toml_with_flashlight.toml')
+    shutil.copy(variant_toml, os.path.join(FIXTURE, 'wasp.toml'))
+    print('copied variant wasp.toml into fixture', file=sys.stderr)
 
-        subprocess.run(
-            [sys.executable,
-             os.path.join(REPO, 'tools', 'configure_wasp_apps.py'),
-             'wasp.toml'],
-            cwd=FIXTURE, check=True)
-        print('re-ran configure_wasp_apps.py', file=sys.stderr)
+    subprocess.run(
+        [sys.executable,
+         os.path.join(REPO, 'tools', 'configure_wasp_apps.py'),
+         'wasp.toml'],
+        cwd=FIXTURE, check=True)
+    print('re-ran configure_wasp_apps.py', file=sys.stderr)
 
-        return user_apps
-    finally:
-        # Remove overlaid files before restoring (they're untracked on the
-        # old revision and would block the checkout)
-        if original_ref:
-            for f in [os.path.join(REPO, 'tools', 'heapbench', 'target',
-                                   'probe_on_demand.py'),
-                      os.path.join(REPO, 'tools', 'heapbench',
-                                   'fixture_wasp_toml_with_flashlight.toml')]:
-                if os.path.exists(f):
-                    os.remove(f)
-            print('Restoring %s...' % original_ref, file=sys.stderr)
-            subprocess.run(['git', 'checkout', original_ref],
-                           cwd=REPO, check=False)
+    return user_apps, original_ref
+
+
+def _restore_revision(original_ref):
+    """Restore the original git ref and remove overlaid files."""
+    if not original_ref:
+        return
+    # Remove overlaid files
+    for f in [os.path.join(REPO, 'tools', 'heapbench', 'target',
+                           'probe_on_demand.py'),
+              os.path.join(REPO, 'tools', 'heapbench',
+                           'fixture_wasp_toml_with_flashlight.toml')]:
+        if os.path.exists(f):
+            os.remove(f)
+    # Restore build_target.sh if it was modified
+    build_dst = os.path.join(REPO, 'tools', 'heapbench', 'build_target.sh')
+    if os.path.exists(build_dst):
+        subprocess.run(['git', 'checkout', '--', build_dst],
+                       cwd=REPO, check=False)
+    print('Restoring %s...' % original_ref, file=sys.stderr)
+    subprocess.run(['git', 'checkout', original_ref],
+                   cwd=REPO, check=False)
 
 
 def _build_target(config):
@@ -298,43 +308,46 @@ def main(argv=None):
     print('revision: %s' % rev, file=sys.stderr)
 
     print('-- fixture --', file=sys.stderr)
-    _gen_fixture_for_revision(args.revision)
+    user_apps, original_ref = _gen_fixture_for_revision(args.revision)
 
-    print('-- build --', file=sys.stderr)
-    out = _build_target('probe')
-    print('target: %s' % out, file=sys.stderr)
+    try:
+        print('-- build --', file=sys.stderr)
+        out = _build_target('probe')
+        print('target: %s' % out, file=sys.stderr)
 
-    print('-- probe --', file=sys.stderr)
-    output, returncode = _run_probe(out, args.revision)
+        print('-- probe --', file=sys.stderr)
+        output, returncode = _run_probe(out, args.revision)
 
-    # Save raw output
-    raw_path = os.path.join(out_dir, 'probe_raw.json')
-    with open(raw_path, 'w') as fh:
-        fh.write(output)
-    print('raw output: %s' % raw_path, file=sys.stderr)
+        # Save raw output
+        raw_path = os.path.join(out_dir, 'probe_raw.json')
+        with open(raw_path, 'w') as fh:
+            fh.write(output)
+        print('raw output: %s' % raw_path, file=sys.stderr)
 
-    # Parse and analyze
-    records = _parse_probe_output(output)
-    summary = _analyze_results(records)
+        # Parse and analyze
+        records = _parse_probe_output(output)
+        summary = _analyze_results(records)
 
-    # Save summary
-    summary_path = os.path.join(out_dir, 'probe_summary.json')
-    with open(summary_path, 'w') as fh:
-        json.dump(summary, fh, indent=2)
-    print('summary: %s' % summary_path, file=sys.stderr)
+        # Save summary
+        summary_path = os.path.join(out_dir, 'probe_summary.json')
+        with open(summary_path, 'w') as fh:
+            json.dump(summary, fh, indent=2)
+        print('summary: %s' % summary_path, file=sys.stderr)
 
-    # Fail on any non-ok record or nonzero probe exit
-    if returncode != 0:
-        print('FAIL: probe exited with code %d' % returncode,
-              file=sys.stderr)
-        return 1
-    if summary['non_ok_records']:
-        print('FAIL: %d non-ok probe records:'
-              % len(summary['non_ok_records']), file=sys.stderr)
-        for rec in summary['non_ok_records']:
-            print('  %s: %s' % (rec.get('stage'), rec.get('status')),
+        # Fail on any non-ok record or nonzero probe exit
+        if returncode != 0:
+            print('FAIL: probe exited with code %d' % returncode,
                   file=sys.stderr)
-        return 1
+            return 1
+        if summary['non_ok_records']:
+            print('FAIL: %d non-ok probe records:'
+                  % len(summary['non_ok_records']), file=sys.stderr)
+            for rec in summary['non_ok_records']:
+                print('  %s: %s' % (rec.get('stage'), rec.get('status')),
+                      file=sys.stderr)
+            return 1
+    finally:
+        _restore_revision(original_ref)
 
     # Print key results
     print('\n== Results ==', file=sys.stderr)
