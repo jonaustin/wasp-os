@@ -45,6 +45,7 @@ import pytest
 import appregistry
 import steplogger
 import wasp
+import widgets
 
 # Mirror test_smoke.py: bring the shared system up once at import, so the
 # module also works as a standalone run (the autouse fresh_face fixture in
@@ -362,7 +363,7 @@ def test_timer_fires_once_after_leaving(boot):
     timer = _by_name(system.launcher_ring, 'Timer')
     calls = []
     callback = _wrapped_alert(timer, calls)
-    timer.minutes.value = 1
+    timer.minutes = 1
     timer._start()
     alarm_time = timer.current_alarm
 
@@ -419,7 +420,7 @@ def test_negative_control_dropped_callback(boot):
     timer = _by_name(system.launcher_ring, 'Timer')
     calls = []
     callback = _wrapped_alert(timer, calls)
-    timer.minutes.value = 1
+    timer.minutes = 1
     timer._start()
     alarm_time = timer.current_alarm
 
@@ -784,7 +785,7 @@ def test_alarm_wakes_asleep_watch(boot):
     timer = _by_name(system.launcher_ring, 'Timer')
     calls = []
     _wrapped_alert(timer, calls)
-    timer.minutes.value = 1
+    timer.minutes = 1
     timer._start()
     alarm_time = timer.current_alarm
     face = system.quick_ring[0]
@@ -847,3 +848,218 @@ def test_alarm_wakes_asleep_watch(boot):
     system.app = None
     system.switch(face)
     assert system.app is face
+
+
+def _timer_spinners(timer):
+    """The widgets.Spinner objects reachable from the timer instance.
+
+    Scans the instance dict, flattening tuples, rather than one private
+    attribute name: boot, hidden and running must hold no controls under
+    any name.
+    """
+    found = []
+    for value in vars(timer).values():
+        if isinstance(value, widgets.Spinner):
+            found.append(value)
+        elif isinstance(value, tuple):
+            found.extend(v for v in value if isinstance(v, widgets.Spinner))
+    return found
+
+
+def test_timer_controls_exist_only_while_editing(boot):
+    """The timer holds no spinner widgets except on the edit screen."""
+    system = boot
+    timer = _by_name(system.launcher_ring, 'Timer')
+    face = system.quick_ring[0]
+    stopped = _module_constant('apps.user.timer', '_STOPPED')
+    running = _module_constant('apps.user.timer', '_RUNNING')
+
+    # At boot the retained instance holds no controls; the default
+    # duration survives as plain numbers.
+    assert _timer_spinners(timer) == []
+    assert (timer.minutes, timer.seconds) == (10, 0)
+
+    # The edit screen builds the controls, seeded from the numbers.
+    system.switch(timer)
+    spinners = _timer_spinners(timer)
+    assert len(spinners) == 2
+    assert [s.value for s in spinners] == [10, 0]
+
+    # Leaving releases them; the numbers keep the duration.
+    system.switch(face)
+    assert _timer_spinners(timer) == []
+    assert (timer.minutes, timer.seconds) == (10, 0)
+
+    # A started countdown runs without controls.  The duration is set
+    # while hidden: with no controls present, the numbers are the source.
+    timer.minutes = 3
+    timer._start()
+    assert timer.state == running
+    assert _timer_spinners(timer) == []
+
+    # Stopping (as a user does, from the running screen) restores the
+    # edit screen, rebuilt from the numbers; so does leaving and returning.
+    system.switch(timer)
+    timer.touch((wasp.EventType.TOUCH, 120, 120))
+    assert timer.state == stopped
+    assert [s.value for s in _timer_spinners(timer)] == [3, 0]
+    system.switch(face)
+    assert _timer_spinners(timer) == []
+    system.switch(timer)
+    assert [s.value for s in _timer_spinners(timer)] == [3, 0]
+
+
+def test_timer_stopped_values_survive_navigation(boot):
+    """Edited and set-while-hidden durations survive navigation."""
+    system = boot
+    timer = _by_name(system.launcher_ring, 'Timer')
+    face = system.quick_ring[0]
+
+    # An edit made on the edit screen survives leaving and re-entering.
+    system.switch(timer)
+    # Up arrow of the minutes spinner (x 50..110, upper half y 60..120);
+    # the spinner is constructed with incr=1 (the 2 is the digit count).
+    timer.touch((wasp.EventType.TOUCH, 80, 90))
+    assert timer._spinners[0].value == 11
+    system.switch(face)
+    assert timer.minutes == 11, 'the edit was not synced back on release'
+    system.switch(timer)
+    assert timer._spinners[0].value == 11, 'the edit was not restored'
+
+    # A value set while stopped and hidden is shown on re-entry too.
+    system.switch(face)
+    timer.minutes = 7
+    system.switch(timer)
+    assert timer._spinners[0].value == 7
+
+
+def test_timer_cancel_restart_rings_once(boot):
+    """Cancel then restart leaves exactly one alarm, firing once."""
+    system = boot
+    timer = _by_name(system.launcher_ring, 'Timer')
+    calls = []
+    callback = _wrapped_alert(timer, calls)
+    stopped = _module_constant('apps.user.timer', '_STOPPED')
+
+    timer.minutes = 1
+    timer._start()
+    # Cancel as a user does: touching the screen while running stops it
+    # and cancels the queued alarm.
+    timer.touch((wasp.EventType.TOUCH, 120, 120))
+    assert timer.state == stopped
+    assert not any(e[1] is callback for e in system._alarms), \
+        'the cancelled alarm is still queued'
+
+    # Restart: exactly one pending alarm for the timer, at the new
+    # deadline; it fires exactly once.
+    timer._start()
+    pending = [e for e in system._alarms if e[1] is callback]
+    assert len(pending) == 1, 'restart did not leave exactly one alarm'
+    assert pending[0][0] == timer.current_alarm
+
+    face = system.quick_ring[0]
+    _leave_fire_and_check(system, face, calls, callback, timer.current_alarm)
+
+
+def test_timer_repeated_transitions_stable(boot):
+    """Edit/start/leave/ring/stop cycles repeat without drift.
+
+    One cycle sleeps and wakes on the pending alarm; each cycle asserts
+    a single firing, the state transitions, no controls while hidden or
+    running, and the retained duration.
+    """
+    system = boot
+    timer = _by_name(system.launcher_ring, 'Timer')
+    calls = []
+    _wrapped_alert(timer, calls)
+    face = system.quick_ring[0]
+    stopped = _module_constant('apps.user.timer', '_STOPPED')
+    running = _module_constant('apps.user.timer', '_RUNNING')
+    ringing = _module_constant('apps.user.timer', '_RINGING')
+
+    minutes = 10
+    for cycle in range(3):
+        # Edit on the edit screen, then start through the play button.
+        system.switch(timer)
+        timer.touch((wasp.EventType.TOUCH, 80, 90))    # minutes +1
+        minutes += 1
+        timer.touch((wasp.EventType.TOUCH, 120, 210))  # play button
+        assert timer.state == running
+        assert _timer_spinners(timer) == []
+        assert (timer.minutes, timer.seconds) == (minutes, 0)
+        alarm_time = timer.current_alarm
+
+        # Leave; the countdown runs in the background.
+        system.switch(face)
+        assert _timer_spinners(timer) == []
+
+        if cycle == 1:
+            # This cycle sleeps and wakes on the pending alarm, raw so
+            # the watch really sleeps (as in test_alarm_wakes_asleep_watch).
+            advance(system, 20, keep_awake=False)
+            system._tick()
+            assert system.sleep_at is None, 'the watch did not sleep'
+            wasp.watch.rtc.t = alarm_time + 1
+            # The step logger's recurring tick alarm can sit ahead in the
+            # queue and _tick() fires only the head, so drain as elsewhere;
+            # the timer's own alarm wakes the watch from its callback.
+            run_out_alarms(system)
+        else:
+            advance(system, alarm_time + 1 - wasp.watch.rtc.t)
+            run_out_alarms(system)
+
+        assert calls == [1] * (cycle + 1), \
+            'cycle %d did not fire exactly once' % cycle
+        assert system.app is timer
+        assert timer.state == ringing
+        assert system.sleep_at is not None
+
+        # Stop the ring as a user does (which redraws the edit screen),
+        # then leave again: the controls go with the exit.
+        timer.touch((wasp.EventType.TOUCH, 120, 120))
+        assert timer.state == stopped
+        system.navigate(wasp.EventType.HOME)
+        assert system.app is face
+        assert _timer_spinners(timer) == []
+        assert (timer.minutes, timer.seconds) == (minutes, 0)
+
+
+def test_timer_leave_while_ringing_resets_and_rebuilds(boot):
+    """Leaving the ringing screen without stopping resets and rebuilds."""
+    system = boot
+    timer = _by_name(system.launcher_ring, 'Timer')
+    calls = []
+    callback = _wrapped_alert(timer, calls)
+    face = system.quick_ring[0]
+    stopped = _module_constant('apps.user.timer', '_STOPPED')
+    ringing = _module_constant('apps.user.timer', '_RINGING')
+
+    timer.minutes = 2
+    timer._start()
+    alarm_time = timer.current_alarm
+    system.switch(face)
+    advance(system, alarm_time + 1 - wasp.watch.rtc.t)
+    run_out_alarms(system)
+    assert calls == [1]
+    assert system.app is timer
+    assert timer.state == ringing
+
+    # Navigate away from the ringing screen without touching stop, as
+    # the launcher does when the user switches apps.
+    system.navigate(wasp.EventType.HOME)
+    assert system.app is face
+    assert timer.state == stopped, 'background() did not reset the ring'
+    assert _timer_spinners(timer) == []
+
+    # Re-entering the edit screen rebuilds the controls from the retained
+    # numbers: the started duration, not the pre-start default.
+    system.switch(timer)
+    assert [s.value for s in _timer_spinners(timer)] == [2, 0]
+
+    # The fired alarm is gone; nothing new is pending and it never
+    # re-fires.
+    assert not any(e[1] is callback for e in system._alarms)
+    system._tick()
+    advance(system, 1)
+    system._tick()
+    assert calls == [1]
