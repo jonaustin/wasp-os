@@ -102,7 +102,7 @@ def _gen_fixture_for_revision(revision):
     """Generate the fixture for the given revision.
 
     For the current revision, use bench.gen_fixture(). For an older revision,
-    we need to check out that revision first, then generate.
+    we need to check out that revision first, generate, then restore.
     """
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
@@ -112,39 +112,58 @@ def _gen_fixture_for_revision(revision):
         ['git', 'rev-parse', revision], cwd=REPO,
         capture_output=True, text=True, check=True).stdout.strip()
 
+    original_ref = None
     if current_rev != target_rev:
+        # Save the current ref so we can restore it
+        ref_result = subprocess.run(
+            ['git', 'symbolic-ref', '--short', 'HEAD'], cwd=REPO,
+            capture_output=True, text=True, check=False)
+        if ref_result.returncode == 0:
+            original_ref = ref_result.stdout.strip()
+        else:
+            # Detached HEAD: save the commit
+            original_ref = current_rev
         print('Checking out revision %s...' % revision, file=sys.stderr)
         subprocess.run(['git', 'checkout', revision], cwd=REPO, check=True)
 
-    # Now generate the fixture using bench.py's gen_fixture
-    sys.path.insert(0, HERE)
-    import bench
-    candidates = bench.enumerate_candidates()
-    fillers = bench.gen_fillers()
-    user_apps = bench.gen_fixture(candidates, fillers)
-    print('frozen user apps: %d' % len(user_apps), file=sys.stderr)
+    try:
+        # Now generate the fixture using bench.py's gen_fixture
+        sys.path.insert(0, HERE)
+        import bench
+        candidates = bench.enumerate_candidates()
+        fillers = bench.gen_fillers()
+        user_apps = bench.gen_fixture(candidates, fillers)
+        print('frozen user apps: %d' % len(user_apps), file=sys.stderr)
 
-    # Copy wasp/apps/system/ into the fixture so About is scanned
-    system_src = os.path.join(REPO, 'wasp', 'apps', 'system')
-    system_dst = os.path.join(FIXTURE, 'wasp', 'apps', 'system')
-    if os.path.exists(system_dst):
-        shutil.rmtree(system_dst)
-    shutil.copytree(system_src, system_dst)
-    print('copied wasp/apps/system/ into fixture', file=sys.stderr)
+        # Copy wasp/apps/system/ into the fixture so About is scanned
+        system_src = os.path.join(REPO, 'wasp', 'apps', 'system')
+        system_dst = os.path.join(FIXTURE, 'wasp', 'apps', 'system')
+        if os.path.exists(system_dst):
+            shutil.rmtree(system_dst)
+        shutil.copytree(system_src, system_dst)
+        print('copied wasp/apps/system/ into fixture', file=sys.stderr)
 
-    # Copy the variant wasp.toml (with Flashlight) and re-run
-    # configure_wasp_apps.py so Flashlight is in on_demand_list
-    variant_toml = os.path.join(HERE, 'fixture_wasp_toml_with_flashlight.toml')
-    shutil.copy(variant_toml, os.path.join(FIXTURE, 'wasp.toml'))
-    print('copied variant wasp.toml into fixture', file=sys.stderr)
+        # Copy the variant wasp.toml (with Flashlight) and re-run
+        # configure_wasp_apps.py so Flashlight is in on_demand_list
+        variant_toml = os.path.join(
+            HERE, 'fixture_wasp_toml_with_flashlight.toml')
+        shutil.copy(variant_toml, os.path.join(FIXTURE, 'wasp.toml'))
+        print('copied variant wasp.toml into fixture', file=sys.stderr)
 
-    subprocess.run(
-        [sys.executable, os.path.join(REPO, 'tools',
-                                      'configure_wasp_apps.py'), 'wasp.toml'],
-        cwd=FIXTURE, check=True)
-    print('re-ran configure_wasp_apps.py', file=sys.stderr)
+        subprocess.run(
+            [sys.executable,
+             os.path.join(REPO, 'tools', 'configure_wasp_apps.py'),
+             'wasp.toml'],
+            cwd=FIXTURE, check=True)
+        print('re-ran configure_wasp_apps.py', file=sys.stderr)
 
-    return user_apps
+        return user_apps
+    finally:
+        # Restore the original ref
+        if original_ref:
+            print('Restoring %s...' % original_ref, file=sys.stderr)
+            subprocess.run(['git', 'checkout', original_ref],
+                           cwd=REPO, check=False)
 
 
 def _build_target(config):
@@ -182,15 +201,22 @@ def _analyze_results(records):
     entry_cost = None
     round_records = []
     post_run = None
+    failed_opens = []
+    non_ok_records = []
 
     for rec in records:
         stage = rec.get('stage', '')
+        status = rec.get('status')
+        if status and status != 'ok':
+            non_ok_records.append(rec)
         if stage == 'probe:fixture_check':
             fixture_check = rec
         elif stage == 'probe:entry_cost':
             entry_cost = rec
         elif stage.startswith('probe:round') and stage.endswith(':end'):
             round_records.append(rec)
+        elif ':failed_open' in stage:
+            failed_opens.append(rec)
         elif stage == 'probe:post_run_check':
             post_run = rec
 
@@ -199,6 +225,8 @@ def _analyze_results(records):
         'entry_cost': entry_cost,
         'rounds': round_records,
         'post_run': post_run,
+        'failed_opens': failed_opens,
+        'non_ok_records': non_ok_records,
     }
 
 
@@ -237,9 +265,6 @@ def main(argv=None):
         fh.write(output)
     print('raw output: %s' % raw_path, file=sys.stderr)
 
-    if returncode != 0:
-        print('probe exited with code %d' % returncode, file=sys.stderr)
-
     # Parse and analyze
     records = _parse_probe_output(output)
     summary = _analyze_results(records)
@@ -249,6 +274,19 @@ def main(argv=None):
     with open(summary_path, 'w') as fh:
         json.dump(summary, fh, indent=2)
     print('summary: %s' % summary_path, file=sys.stderr)
+
+    # Fail on any non-ok record or nonzero probe exit
+    if returncode != 0:
+        print('FAIL: probe exited with code %d' % returncode,
+              file=sys.stderr)
+        return 1
+    if summary['non_ok_records']:
+        print('FAIL: %d non-ok probe records:'
+              % len(summary['non_ok_records']), file=sys.stderr)
+        for rec in summary['non_ok_records']:
+            print('  %s: %s' % (rec.get('stage'), rec.get('status')),
+                  file=sys.stderr)
+        return 1
 
     # Print key results
     print('\n== Results ==', file=sys.stderr)

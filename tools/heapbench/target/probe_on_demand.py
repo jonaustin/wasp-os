@@ -63,13 +63,38 @@ def _is_on_demand_entry(app):
 
 
 def _open_and_close(tracer, system, face, app, label, round_num):
-    """Open an app, record metrics, close it. Returns (opened, t_ms, low)."""
+    """Open an app, verify it's foregrounded, record metrics, close it.
+    Returns (opened, t_ms, low)."""
     t0 = common.now_ms()
     common.reset_low_water()
     try:
         system.switch(app)
         t_ms = common.now_ms() - t0
         low = common.low_water()
+
+        # Verify the app is actually foregrounded
+        if system.app is None:
+            tracer.checkpoint(
+                'probe:round{}:open:{}'.format(round_num, label),
+                status='failed', app=label,
+                reason='switch returned but system.app is None',
+                open_time_ms=t_ms,
+            )
+            return False, t_ms, low
+
+        # For on-demand entries, check that the entry is tracked
+        if (_is_on_demand_entry(app)
+                and hasattr(system, '_entry')
+                and system._entry is None):
+            tracer.checkpoint(
+                'probe:round{}:open:{}'.format(round_num, label),
+                status='failed', app=label,
+                reason='switch returned but _entry is None '
+                       'for on-demand app',
+                open_time_ms=t_ms,
+            )
+            return False, t_ms, low
+
         tracer.checkpoint(
             'probe:round{}:open:{}'.format(round_num, label),
             sample_low=True, status='ok', app=label,
@@ -205,14 +230,18 @@ def main():
             tracer.checkpoint('probe:entry_cost', status='failed',
                               exception=type(e).__name__)
     else:
-        # Before split: measure the cost of a resident app
-        # Register Calculator and measure its retained cost
+        # Before split: measure the retained post-GC cost of one enabled,
+        # closed resident app (the "idle entry" on this revision). Register
+        # a fresh resident app via the standard string path, measure, then
+        # unregister it by class (before-revision unregister takes a class).
         try:
+            from apps.user.calculator import CalculatorApp
             system.register('apps.user.calculator.CalculatorApp')
             gc.collect()
             free_after_register = gc.mem_free()
-            # Now unregister it
-            system.unregister('apps.user.calculator.CalculatorApp')
+            resident_app_cost = free_before - free_after_register
+            # Clean up: unregister by class (before-revision signature)
+            system.unregister(CalculatorApp)
             gc.collect()
             free_after_unregister = gc.mem_free()
             tracer.checkpoint(
@@ -220,7 +249,7 @@ def main():
                 free_before=free_before,
                 free_after_register=free_after_register,
                 free_after_unregister=free_after_unregister,
-                resident_app_cost=free_before - free_after_register,
+                resident_app_cost=resident_app_cost,
                 released_cost=free_after_register - free_after_unregister,
                 entry_type='resident_app',
             )
@@ -327,25 +356,24 @@ def main():
         if about_is_entry and round_num in failed_open_rounds:
             # Inject a failing module for Flashlight
             _inject_failing_module('apps.user.flashlight')
-            try:
-                system.switch(flashlight_app)
-                # Should not reach here
-                tracer.checkpoint(
-                    'probe:round{}:failed_open'.format(round_num),
-                    status='failed', reason='expected exception',
-                )
-            except Exception as e:
-                tracer.checkpoint(
-                    'probe:round{}:failed_open'.format(round_num),
-                    status='ok',
-                    exception=type(e).__name__,
-                    recovered=True,
-                )
-                # System should have recovered to face
-                system.switch(face)
+            # switch() swallows on-demand load failures and recovers to face
+            system.switch(flashlight_app)
+            # Verify recovery state: face should be foregrounded,
+            # not Flashlight
+            recovered_to_face = (system.app is face)
+            entry_retained = (
+                system.launcher_ring.count(flashlight_app) == 1
+            )
+            _remove_failing_module('apps.user.flashlight')
+            tracer.checkpoint(
+                'probe:round{}:failed_open'.format(round_num),
+                status='ok' if (recovered_to_face and entry_retained)
+                       else 'failed',
+                recovered_to_face=recovered_to_face,
+                entry_retained=entry_retained,
+            )
+            if recovered_to_face and entry_retained:
                 round_failed += 1
-            finally:
-                _remove_failing_module('apps.user.flashlight')
 
             # Retry should work now
             opened, t_ms, low = _open_and_close(
@@ -367,9 +395,11 @@ def main():
     # Check launcher ring
     ring_apps = [type(app).__name__ for app in system.launcher_ring]
 
-    # Check manager state
+    # Check manager state (guard _entry: not present before the split)
     manager_app = type(system.app).__name__ if system.app else None
-    manager_entry = type(system._entry).__name__ if system._entry else None
+    manager_entry = (type(system._entry).__name__
+                     if hasattr(system, '_entry') and system._entry
+                     else None)
 
     tracer.checkpoint(
         'probe:post_run_check', status='ok',
