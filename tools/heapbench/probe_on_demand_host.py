@@ -109,13 +109,10 @@ def _gen_fixture_for_revision(revision):
     probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
     variant_toml_src = os.path.join(
         HERE, 'fixture_wasp_toml_with_flashlight.toml')
-    build_target_src = os.path.join(HERE, 'build_target.sh')
     with open(probe_src, 'rb') as fh:
         probe_content = fh.read()
     with open(variant_toml_src, 'rb') as fh:
         variant_toml_content = fh.read()
-    with open(build_target_src, 'rb') as fh:
-        build_target_content = fh.read()
 
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
@@ -157,12 +154,14 @@ def _gen_fixture_for_revision(revision):
 
         # Overlay the build_target.sh edit (add probe to TARGET_MODULES)
         build_dst = os.path.join(REPO, 'tools', 'heapbench', 'build_target.sh')
-        content = build_target_content.decode()
+        with open(build_dst) as fh:
+            content = fh.read()
         if 'probe_on_demand.py' not in content:
-            # Add probe_on_demand.py to TARGET_MODULES
+            # Add probe_on_demand.py to TARGET_MODULES (space-separated,
+            # no quotes in the original)
             content = content.replace(
-                "'workload.py'",
-                "'workload.py', 'probe_on_demand.py'")
+                'workload_lib.py',
+                'workload_lib.py probe_on_demand.py')
             with open(build_dst, 'w') as fh:
                 fh.write(content)
             print('overlaid build_target.sh (added probe to TARGET_MODULES)',
@@ -201,8 +200,15 @@ def _gen_fixture_for_revision(revision):
 
         return user_apps
     finally:
-        # Restore the original ref
+        # Remove overlaid files before restoring (they're untracked on the
+        # old revision and would block the checkout)
         if original_ref:
+            for f in [os.path.join(REPO, 'tools', 'heapbench', 'target',
+                                   'probe_on_demand.py'),
+                      os.path.join(REPO, 'tools', 'heapbench',
+                                   'fixture_wasp_toml_with_flashlight.toml')]:
+                if os.path.exists(f):
+                    os.remove(f)
             print('Restoring %s...' % original_ref, file=sys.stderr)
             subprocess.run(['git', 'checkout', original_ref],
                            cwd=REPO, check=False)
