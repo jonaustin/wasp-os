@@ -24,6 +24,15 @@ class PagerApp():
         self._msg = msg
         self._scroll = wasp.widgets.ScrollIndicator()
 
+    @classmethod
+    def show_message(cls, msg):
+        """Draw a short message without making the pager the foreground app.
+
+        Used when an on-demand application cannot be opened: the watch face
+        stays active and usable while the message is rendered over it.
+        """
+        cls(msg)._redraw()
+
     def foreground(self):
         """Activate the application."""
         wasp.system.request_event(wasp.EventMask.SWIPE_UPDOWN)

@@ -119,10 +119,16 @@ its entry, so switching to that entry again does nothing. Closing it calls
 entry references and collects: the instance, class and module are freed.
 Only the module wasp-os itself imported is released from `sys.modules` and
 its parent package; a module shared with another loaded application is not
-evicted and keeps working. A failed load releases what it loaded and raises;
-friendly recovery is not implemented yet. No shipped application opts in and
-no normal build creates entries, so existing applications, watch faces, the
-quick ring, direct instances and custom `main.py` behave as before.
+evicted and keeps working. If opening an on-demand application fails in
+import, construction or `foreground()`, the manager releases what it loaded,
+clears the failed application's events and ticks, returns to the watch face,
+keeps the launcher entry for a later tap, and shows a short message rendered
+by `PagerApp` over the face or vibrates if that message cannot be shown. The
+display is unmuted on every path. An application is still released when its
+`background()` fails; `KeyboardInterrupt` and the watchdog's `Hang` are never
+swallowed and recovery does not feed the watchdog. No shipped application
+opts in and no normal build creates entries, so existing applications, watch
+faces, the quick ring, direct instances and custom `main.py` behave as before.
 
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application
