@@ -1,0 +1,50 @@
+mem: total=6019, current=2585, peak=2585
+stack: 2688 out of 40000
+GC: total: 41536, used: 2272, free: 39264
+ No. of 1-blocks: 44, 2-blocks: 13, max blk sz: 12, max free sz: 2422
+{"low": null, "t_ms": 373068437, "status": "ok", "label": "workload:reboot", "free": 39264, "stage": "interpreter", "delta": null}
+mem: total=23726, current=13448, peak=13512
+stack: 2688 out of 40000
+GC: total: 41536, used: 12048, free: 29488
+ No. of 1-blocks: 250, 2-blocks: 59, max blk sz: 30, max free sz: 1717
+{"t_ms": 373068441, "low": null, "status": "ok", "label": "workload:reboot", "free": 29488, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40475, current=23273, peak=23433
+stack: 2688 out of 40000
+GC: total: 41536, used: 21136, free: 20400
+ No. of 1-blocks: 475, 2-blocks: 83, max blk sz: 30, max free sz: 1185
+{"low": null, "t_ms": 373068443, "status": "ok", "label": "workload:reboot", "free": 20400, "stage": "manager", "delta": 9088}
+mem: total=81869, current=35543, peak=36511
+stack: 2688 out of 40000
+GC: total: 41536, used: 28096, free: 13440
+ No. of 1-blocks: 661, 2-blocks: 103, max blk sz: 30, max free sz: 800
+{"low": null, "t_ms": 373068454, "status": "ok", "label": "workload:reboot", "free": 13440, "stage": "registered_defaults", "delta": 6960}
+mem: total=89582, current=37745, peak=38725
+stack: 2688 out of 40000
+GC: total: 41536, used: 26592, free: 14944
+ No. of 1-blocks: 611, 2-blocks: 98, max blk sz: 30, max free sz: 739
+{"low": null, "t_ms": 373068456, "status": "ok", "label": "workload:reboot", "free": 14944, "stage": "restored_settings", "delta": -1504}
+mem: total=106312, current=51671, peak=51923
+stack: 2688 out of 40000
+GC: total: 41536, used: 26928, free: 14608
+ No. of 1-blocks: 613, 2-blocks: 98, max blk sz: 30, max free sz: 739
+{"low": 208, "t_ms": 373068486, "status": "ok", "label": "workload:reboot", "free": 14608, "stage": "first_face_draw", "delta": 336}
+mem: total=191627, current=131646, peak=131750
+stack: 1952 out of 40000
+GC: total: 41536, used: 27232, free: 14304
+ No. of 1-blocks: 613, 2-blocks: 100, max blk sz: 30, max free sz: 739
+{"spec": "apps.system.about", "status": "ok", "t_ms": 373068594, "kind": "AboutApp", "mpy_bytes": null, "delta": 304, "label": "workload:reboot", "low": 0, "free": 14304, "app": "About", "launch_ms": 77, "attempt": "reboot", "form": "frozen", "stage": "app:About:reboot"}
+mem: total=235514, current=164293, peak=164525
+stack: 1952 out of 40000
+GC: total: 41536, used: 27120, free: 14416
+ No. of 1-blocks: 612, 2-blocks: 99, max blk sz: 30, max free sz: 739
+{"spec": "apps.user.calculator", "status": "ok", "t_ms": 373068653, "kind": "CalculatorApp", "mpy_bytes": null, "delta": -112, "label": "workload:reboot", "low": 16, "free": 14416, "app": "Calc", "launch_ms": 29, "attempt": "reboot", "form": "frozen", "stage": "app:Calc:reboot"}
+mem: total=268814, current=190553, peak=190769
+stack: 1952 out of 40000
+GC: total: 41536, used: 27296, free: 14240
+ No. of 1-blocks: 617, 2-blocks: 100, max blk sz: 30, max free sz: 739
+{"spec": "apps.system.settings", "status": "ok", "t_ms": 373068711, "kind": "SettingsApp", "mpy_bytes": null, "delta": 176, "label": "workload:reboot", "low": 992, "free": 14240, "app": "Settings", "launch_ms": 28, "attempt": "reboot", "form": "frozen", "stage": "app:Settings:reboot"}
+mem: total=378639, current=291458, peak=291662
+stack: 1952 out of 40000
+GC: total: 41536, used: 33200, free: 8336
+ No. of 1-blocks: 862, 2-blocks: 156, max blk sz: 30, max free sz: 46
+{"spec": "apps.system.software", "status": "ok", "t_ms": 373068792, "kind": "SoftwareApp", "mpy_bytes": null, "delta": 5904, "label": "workload:reboot", "low": 16, "free": 8336, "app": "Software", "launch_ms": 50, "attempt": "reboot", "form": "frozen", "stage": "app:Software:reboot"}

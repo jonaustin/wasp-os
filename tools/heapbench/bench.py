@@ -9,9 +9,9 @@ Orchestrates the whole measurement on the host (CPython, stdlib only):
    every candidate app frozen as ``apps.user.*`` and uploaded as ``.mpy``, plus
    generated filler apps);
 3. build the 32-bit target image (``build_target.sh``, cached by config hash);
-4. run the boot, lifecycle, capacity, reboot, installed-control and probe
-   overhead workloads in the target (each a fresh process == a reboot), with N
-   repeats for variance;
+4. run the boot, lifecycle, capacity, reboot, settings-visits, installed-
+   control and probe overhead workloads in the target (each a fresh process
+   == a reboot), with N repeats for variance;
 5. render the 80-column views (report-memory.txt is the headline) and write raw + sanitized evidence and a
    provenance record.
 
@@ -507,6 +507,8 @@ def main(argv=None):
                 for form, pool in pools.items()}
     run_trace(out, 'workload.py', ['reboot'],
               os.path.join(raw, 'reboot.json'))
+    run_trace(out, 'workload.py', ['settings', '5'],
+              os.path.join(raw, 'settings_visits.json'))
     run_trace(out, 'workload.py', ['installed'],
               os.path.join(raw, 'installed_with_uploads.json'))
     flash, aside = os.path.join(FIXTURE, 'apps'), os.path.join(FIXTURE, 'aside')
@@ -707,6 +709,7 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         if fname.startswith('lifecycle') and fname.endswith('.json'):
             lifecycle += load(fname)
     reboot = load('reboot.json')
+    settings_recs = load('settings_visits.json')
 
     # Stage view: the canonical boot stages (boot.json), then the lifecycle
     # cycles and the reboot launches. The lifecycle/reboot runs re-boot in
@@ -723,7 +726,8 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
     scope_note = ('32-bit unix under stand-ins; drivers n/a, '
                   'graphics simulated')
     stage_text, missing = profiler.render_stage_view(
-        boot + extra(lifecycle) + extra(reboot), scope_note=scope_note)
+        boot + extra(lifecycle) + extra(reboot) + extra(settings_recs),
+        scope_note=scope_note)
     _write(os.path.join(out_dir, 'report-stage.txt'), stage_text + '\n')
 
     # Headline view: bytes free after startup and bytes each app takes.
@@ -787,6 +791,7 @@ def _render(out_dir, raw, out, heap, rev, candidates, fillers, mpy_sizes,
         'load_cost_control': next(r for r in loadcost_recs
                                   if r['form'] == 'control'),
         'reboot': {'launched': reboot_ok, 'failed': reboot_failed},
+        'settings_visits': _settings_visits(settings_recs),
         'probe_overhead': overhead,
         'repeat_variance': var,
         'n_repeats': n_repeats,
@@ -859,6 +864,28 @@ def _installed_only(load):
     out['cost_bytes'] = (out['without_uploads']['free']
                          - out['with_uploads']['free'])
     return out
+
+
+def _settings_visits(records):
+    """Per-visit post-GC free for the repeated Settings-visits workload.
+
+    ``free_after_each`` is the post-GC free after each visit exits; a stable
+    or rising series across visits is the "no progressive growth" figure.
+    ``retained`` is the signed net retention of the whole workload (free
+    before the first visit minus free after the last).
+    """
+    before = [r for r in records
+              if str(r.get('stage', '')).endswith(':before')]
+    after = [r for r in records
+             if str(r.get('stage', '')).endswith(':after')]
+    return {
+        'cycles': len(after),
+        'free_before_first': before[0].get('free') if before else None,
+        'free_after_each': [r.get('free') for r in after],
+        'largest_after_each': [r.get('largest') for r in after],
+        'retained': ((before[0].get('free') - after[-1].get('free'))
+                     if before and after else None),
+    }
 
 
 def _variance(repeat_texts):
