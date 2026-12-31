@@ -74,7 +74,7 @@ OS_MODULES=(
     fonts/sans24.py fonts/sans28.py fonts/sans36.py
 )
 TARGET_MODULES=(
-    common.py lifecycle_lib.py workload_lib.py standins/__init__.py
+    common.py lifecycle_lib.py software_lib.py workload_lib.py standins/__init__.py
     standins/watch.py standins/machine.py
 )
 

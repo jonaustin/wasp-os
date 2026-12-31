@@ -53,38 +53,48 @@ class SoftwareApp():
             # apps does not exist...
             pass
 
-        # Alphabetical, five to a page
+        # Alphabetical, five to a page. Only the page on screen has
+        # checkboxes: see _bind_page()
         apps.sort(key=lambda app: app[1].lower())
         db = []
-        for i, (module, label) in enumerate(apps):
-            db.append((module, wasp.widgets.Checkbox(0, (i % 5) * 40, label)))
-
-        # Get the initial state for the checkboxes
-        for _, checkbox in db:
-            label = checkbox.label.replace(' ', '')
+        for module, label in apps:
+            # Get the initial state for the checkboxes
+            state = False
+            stripped = label.replace(' ', '')
             for app in wasp.system.launcher_ring:
-                if type(app).__name__.startswith(label):
-                    checkbox.state = True
+                if type(app).__name__.startswith(stripped):
+                    state = True
                     break
+            db.append([module, label, state])
 
         self.si = wasp.widgets.ScrollIndicator()
         self.page = 0
         self.db = db
+        self._bind_page()
 
         self._draw()
         wasp.system.request_event(wasp.EventMask.TOUCH |
                                   wasp.EventMask.SWIPE_UPDOWN)
 
+    def _bind_page(self):
+        """Make the checkboxes for the page on screen."""
+        # Let go of the old page first, so that both are never held at once
+        self.widgets = None
+        widgets = []
+        for _, label, state in self.get_page():
+            checkbox = wasp.widgets.Checkbox(0, len(widgets) * 40, label)
+            checkbox.state = state
+            widgets.append(checkbox)
+        self.widgets = widgets
+
     def background(self):
         wasp.system.save_settings(apps=[
-            '{}.{}App'.format(module, checkbox.label.replace(' ', ''))
-            for module, checkbox in self.db if checkbox.state])
+            '{}.{}App'.format(module, label.replace(' ', ''))
+            for module, label, state in self.db if state])
         self.si = None
-        del self.si
         self.page = None
-        del self.page
         self.db = None
-        del self.db
+        self.widgets = None
 
     def get_page(self):
         i = self.page * 5
@@ -92,6 +102,8 @@ class SoftwareApp():
 
     def swipe(self, event):
         """Notify the application of a touchscreen swipe event."""
+        if not self.db:
+            return
         page = self.page
         pages = (len(self.db)-1) // 5
         if event[0] == wasp.EventType.DOWN:
@@ -102,14 +114,16 @@ class SoftwareApp():
 
         mute = wasp.watch.display.mute
         mute(True)
+        self._bind_page()
         self._draw()
         mute(False)
 
     def touch(self, event):
         """Notify the application of a touchscreen touch event."""
-        for module, checkbox in self.get_page():
+        for entry, checkbox in zip(self.get_page(), self.widgets):
             if checkbox.touch(event):
-                label = checkbox.label.replace(' ', '')
+                module, label, _ = entry
+                label = label.replace(' ', '')
                 if checkbox.state:
                     gc.collect()
                     count = len(wasp.system.launcher_ring)
@@ -125,13 +139,14 @@ class SoftwareApp():
                         if type(app).__name__.startswith(label):
                             wasp.system.launcher_ring.remove(app)
                             break
+                entry[2] = checkbox.state
                 break
 
     def _draw(self):
         """Draw the display from scratch."""
         wasp.watch.drawable.fill()
         self.si.draw()
-        for _, checkbox in self.get_page():
+        for checkbox in self.widgets:
             checkbox.draw()
 
     @staticmethod
