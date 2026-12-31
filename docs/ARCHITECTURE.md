@@ -191,13 +191,13 @@ mixed with Settings, Software and Stopwatch):
 | Metric | Before (69d3029) | After (bb3e2a3) | Notes |
 |--------|------------------|-----------------|-------|
 | Idle heap (free after boot) | 15344 B | 16320 B | +976 B; boot checkpoint ``restored_settings`` |
-| Bytes per idle entry | 464 B (frozen first-open total) | 48 B (OnDemandEntry) | Before is existing docs figure; probe entry-cost measurement failed on before revision |
-| Peak heap while loading | not measured | not measured | Stand-in samples on display writes only; import/construction peak before first draw not captured |
-| Shared-code RAM | 20704 B (manager checkpoint) | 20368 B (manager checkpoint) | -336 B; boot infrastructure cost |
-| Opening time (median) | 74-78 ms (switch-only) | 75-83 ms (includes module load) | Before is not like-for-like load latency |
+| Bytes per idle entry | not measured | 48 B (OnDemandEntry) | Before-revision entry-cost probe failed (TypeError); 48 B is the existing frozen first-open total minus the 416 B switch cost |
+| Peak heap while loading | 9728 B free after About switch (before collection) | 2144 B free after About switch (before collection) | After is lower due to module load; low_water samples are 0 for About (stand-in samples on display writes only) |
+| Shared-code RAM | 0 B baseline | 336 B on-demand infrastructure | Manager checkpoint: 20704 B before, 20368 B after; difference is the cost of on-demand code |
+| Opening time (median) | 76 ms (switch-only) | 76 ms (includes module load) | Range 74-83 ms both; before is not like-for-like load latency |
 | Internal flash free | 4.9 KB | 3.4 KB | Default PineTime build; 1.5 KB used by on-demand infrastructure |
 | Free heap stability | 0 B spread over 20 rounds | 0 B spread over 20 rounds | Both level off; after rounds settle at 15696 B |
-| Largest free block stability | 509 B steady at round ends | 631 B steady at round ends | No fragmentation; both level off |
+| Largest free block stability | 8144 B steady at round ends | 10096 B steady at round ends | No fragmentation; both level off |
 
 Remaining references after 20 rounds: the launcher ring holds the
 OnDemandEntry instances for About and Flashlight, the loaded instances for
