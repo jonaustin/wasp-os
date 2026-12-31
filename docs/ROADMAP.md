@@ -11,7 +11,7 @@ Success looks like installing or updating a watch with [wasptool](https://github
 ## Next
 
 - [Improve heart-rate detection](https://github.com/wasp-os/wasp-os/issues); the [0.5 release notes](https://github.com/wasp-os/wasp-os/blob/main/tools/site/news/wasp-os-0.5.md) say a better algorithm is in progress for a later release.
-- Keep more apps enabled and usable on PineTime by reducing idle RAM and loading apps on demand; a reproducible 32-bit heap baseline and capacity benchmark, runnable without a watch, are in [tools/heapbench](https://github.com/wasp-os/wasp-os/tree/main/tools/heapbench).
+- Keep more apps enabled and usable on PineTime by reducing idle RAM and loading apps on demand ([why, and what changes](ON-DEMAND-APPS.md)); a reproducible 32-bit heap baseline and capacity benchmark, runnable without a watch, are in [tools/heapbench](https://github.com/wasp-os/wasp-os/tree/main/tools/heapbench).
 
 ## Candidates
 

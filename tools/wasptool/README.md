@@ -77,7 +77,9 @@ only built in. `wasptool app switch` is the other way round: for every upload
 the firmware now running has built in, it moves the saved watch face and the
 `apps` setting to the built-in copies, deletes the uploads, restarts the watch
 and shows what it is using. It asks first unless `--yes` is given. `tools/firmware.sh`
-runs it after an install.
+runs it after an install. An app the firmware keeps unloaded while it is closed
+is listed, turned on and turned off correctly only by this version of wasptool
+or later.
 
 The compiler is looked for at `--mpy-cross`, then in this repository's
 `micropython/mpy-cross/build`, then on your `PATH`. An uploaded app that is

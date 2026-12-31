@@ -13,6 +13,7 @@ Welcome to WASP-OS's documentation!
    README
    ROADMAP
    ARCHITECTURE
+   ON-DEMAND-APPS
    install
    apps
    appguide
