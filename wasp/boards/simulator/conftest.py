@@ -8,6 +8,12 @@ import json
 
 from paths import ROOT, FLASH
 
+# Draw off screen. With a real window every display write waits for the
+# monitor's next refresh, which turns 90 seconds of tests into 20 minutes or
+# more. This must be set before anything imports the simulated display. To
+# watch the tests run, set SDL_VIDEODRIVER yourself (cocoa, x11, ...).
+os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+
 # Start from the default settings, not those an earlier run saved
 if os.path.exists(os.path.join(FLASH, 'settings.json')):
     os.remove(os.path.join(FLASH, 'settings.json'))
