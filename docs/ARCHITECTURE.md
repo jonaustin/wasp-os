@@ -137,9 +137,13 @@ on-demand application fails in import, construction or `foreground()`, the
 manager releases what it loaded, clears the failed application's events and
 ticks, returns to the watch face,
 keeps the launcher entry for a later tap, and shows a short message rendered
-by `PagerApp` over the face or vibrates if that message cannot be shown. The
-display is unmuted on every path. An application is still released when its
-`background()` fails; `KeyboardInterrupt` and the watchdog's `Hang` are never
+by `PagerApp` over the face or vibrates if that message cannot be shown. If
+another application was switched in while the load was in progress and that
+load then fails or is superseded, that switch wins instead: the manager keeps
+it in front and shows no failure message, and the failed entry stays in the
+launcher ring for a retry. The display is unmuted on every path. An
+application is still released when its `background()` fails;
+`KeyboardInterrupt` and the watchdog's `Hang` are never
 swallowed and recovery does not feed the watchdog. No shipped application
 opts in and no normal build creates entries, so existing applications, watch
 faces, the quick ring, direct instances and custom `main.py` behave as before.
