@@ -6,6 +6,9 @@
 
 A graphing heart rate monitor using a PPG sensor.
 
+The signal processor loads when the first measurement starts, not when
+Heart is registered on the quick ring, and stays cached for the session.
+
 .. figure:: res/screenshots/HeartApp.png
     :width: 179
 
@@ -36,7 +39,6 @@ The log holds the raw samples, eight per second, in blocks of 30 seconds;
 """
 
 import wasp
-import ppg
 
 class HeartApp():
     """Heart rate monitor application."""
@@ -48,22 +50,34 @@ class HeartApp():
 
     def foreground(self):
         """Activate the application."""
+        # The signal processor loads here, with the first measurement,
+        # rather than when Heart is registered at boot. Import it before
+        # enabling the sensor, so a failing import cannot leave it on.
+        import ppg
+
         wasp.watch.hrs.enable()
+        try:
+            draw = wasp.watch.drawable
+            draw.fill()
+            draw.set_color(wasp.system.theme('bright'))
+            draw.string('Measuring...', 0, 6, width=240)
 
-        # There is no delay after the enable because the redraw should
-        # take long enough it is not needed
-        draw = wasp.watch.drawable
-        draw.fill()
-        draw.set_color(wasp.system.theme('bright'))
-        draw.string('Measuring...', 0, 6, width=240)
+            self._bpm = None
+            self._hrdata = ppg.PPG(wasp.watch.hrs.read_hrs())
+            if self._debug:
+                self._hrdata.enable_debug()
+            self._x = 0
 
-        wasp.system.request_tick(1000 // 8)
-
-        self._bpm = None
-        self._hrdata = ppg.PPG(wasp.watch.hrs.read_hrs())
-        if self._debug:
-            self._hrdata.enable_debug()
-        self._x = 0
+            # There is no delay after the enable because the redraw
+            # should take long enough it is not needed
+            wasp.system.request_tick(1000 // 8)
+        except Exception:
+            # A failed activation must not leave the sensor on or a
+            # half-built processor behind: the caller sends the system
+            # to CrashApp without running background().
+            wasp.watch.hrs.disable()
+            self._hrdata = None
+            raise
 
     def background(self):
         wasp.watch.hrs.disable()
