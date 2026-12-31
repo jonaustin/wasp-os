@@ -78,7 +78,7 @@ def build(out, micropython=None):
         shutil.copyfile(path, dest)
     files['appregistry.py'] = None
     (out / 'wasp' / 'appregistry.py').write_text(
-        configure_wasp_apps.registry(config))
+        configure_wasp_apps.registry(config, ROOT))
     (out / 'files.json').write_text(json.dumps(sorted(files)) + '\n')
     for name in ('index.html', 'wasp.mjs'):
         shutil.copyfile(BOARD / name, out / name)
