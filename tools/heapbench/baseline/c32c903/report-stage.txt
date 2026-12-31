@@ -1,0 +1,81 @@
+Stage / app                         Delta B      Free B    Largest B       Low B
+--------------------------------------------------------------------------------
+interpreter                             n/a       39520        37792         n/a
+drivers (unavail)                       n/a         n/a          n/a         n/a
+graphics_fonts (sim)                  +9776       29744        27536         n/a
+manager                               +9200       20544        19120         n/a
+registered_defaults                   +6096       14448        13712         n/a
+restored_settings                     -1344       15792        12000         n/a
+first_face_draw                        +400       15392        12000         912
+face_switch to Terminal               +1136       13376        10688           0
+face_switch back WeekClock             -768       14144        10688          16
+lifecycle:shared_import               +1552       12592         8576         n/a
+stopwatch frz enable                   +624       13600        10672         n/a
+stopwatch frz launch                      0       13600         7808          32
+stopwatch frz exit                      -32       13632        10672         n/a
+stopwatch frz disable                  -592       14224        10672         n/a
+stopwatch frz enable2                  +656       13568        10672         n/a
+stopwatch frz launch2                     0       13568         7776           0
+stopwatch frz exit2                     -32       13600        10672         n/a
+stopwatch frz disable2                 -592       14192        10672         n/a
+stopwatch frz enable3                  +624       13568        10672         n/a
+stopwatch frz launch3                     0       13568         7776          16
+stopwatch frz exit3                     -32       13600        10672         n/a
+stopwatch frz disable3                 -592       14192        10672         n/a
+stopwatch upl enable                  +1408       12848        10672         n/a
+stopwatch upl origin                    +16       12832        10672         n/a
+stopwatch upl launch                    -16       12848         6992          64
+stopwatch upl exit                      -32       12880        10672         n/a
+stopwatch upl disable                 -1376       14256        10672         n/a
+stopwatch upl enable2                 +1440       12816        10672         n/a
+stopwatch upl origin2                   +16       12800        10672         n/a
+stopwatch upl launch2                   -16       12816         6960          32
+stopwatch upl exit2                     -32       12848        10672         n/a
+stopwatch upl disable2                -1376       14224        10672         n/a
+stopwatch upl enable3                 +1408       12816        10672         n/a
+stopwatch upl origin3                   +16       12800        10672         n/a
+stopwatch upl launch3                   -16       12816         6960          16
+stopwatch upl exit3                     -32       12848        10672         n/a
+stopwatch upl disable3                -1376       14224        10672         n/a
+terminal frz enable                    +512       13728        10672         n/a
+terminal frz launch                    +480       13248        10448          16
+terminal frz exit                       -16       13264        10448         n/a
+terminal frz disable                   -976       14240        10672         n/a
+terminal frz enable2                   +560       13680        10672         n/a
+terminal frz launch2                   +480       13200        10288           0
+terminal frz exit2                      -32       13232        10288         n/a
+terminal frz disable2                  -976       14208        10672         n/a
+terminal frz enable3                   +528       13680        10672         n/a
+terminal frz launch3                   +480       13200        10672           0
+terminal frz exit3                      -32       13232        10672         n/a
+terminal frz disable3                  -976       14208        10672         n/a
+terminal upl enable                   +1552       12720        10672         n/a
+terminal upl origin                     +16       12704        10672         n/a
+terminal upl launch                    +464       12240        10672           0
+terminal upl exit                       -16       12256        10672         n/a
+terminal upl disable                  -2016       14272        10672         n/a
+terminal upl enable2                  +1600       12672        10672         n/a
+terminal upl origin2                    +16       12656        10672         n/a
+terminal upl launch2                   +464       12192        10672           0
+terminal upl exit2                      -32       12224        10672         n/a
+terminal upl disable2                 -2016       14240        10672         n/a
+terminal upl enable3                  +1568       12672        10672         n/a
+terminal upl origin3                    +16       12656        10672         n/a
+terminal upl launch3                   +592       12064         5296           0
+terminal upl exit3                      -32       12096         5296         n/a
+terminal upl disable3                 -2016       14112         5296         n/a
+About reboot                           +304       14848        12032           0
+Calc reboot                             -64       14912        12032          16
+Settings reboot                        +176       14736        11600        1968
+Software reboot                       +2880       11856         5152           0
+settings:visit1:before                  +32       15168        11376         n/a
+settings:visit1:after                     0       15168         8800         n/a
+settings:visit2:before                    0       15168         8800         n/a
+settings:visit2:after                     0       15168         8816         n/a
+settings:visit3:before                    0       15168         8816         n/a
+settings:visit3:after                     0       15168         8800         n/a
+settings:visit4:before                    0       15168         8800         n/a
+settings:visit4:after                     0       15168         8816         n/a
+settings:visit5:before                    0       15168         8816         n/a
+settings:visit5:after                     0       15168         8800         n/a
+scope: 32-bit unix under stand-ins; drivers n/a, graphics simulated

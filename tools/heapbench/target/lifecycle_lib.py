@@ -39,6 +39,10 @@ hypothesis:
 * callback holders: the manager's ``_alarms`` queue (``set_alarm`` actions),
   checked for a bound reference to the app, so a retained callback is a known
   reference rather than a hypothesis
+* ``extra_modules`` (optional, per lifecycle.json entry): named dependency
+  modules reported as present or absent in ``sys.modules``, so a module an
+  app loads for its own use is identified by name rather than inferred from
+  the free-heap proxy
 * a free-heap proxy: after ``disable`` + ``gc.collect()``, does free return to
   the pre-enable level (nothing retained) or stay low (something retained)?
 
@@ -112,7 +116,7 @@ def _remove_from_ring(system, inst):
     return False
 
 
-def inspect(system, inst, mod_name, form, phase):
+def inspect(system, inst, mod_name, form, phase, extra_modules=()):
     """Record what still references ``inst``/its module after a disable.
 
     Returns a findings dict, which the caller emits and drops before it
@@ -123,7 +127,8 @@ def inspect(system, inst, mod_name, form, phase):
     "callbacks or retention keep it alive" hypothesis. Callbacks are inspected
     directly (the manager's ``_alarms`` queue), so a retained callback is a
     known reference, not a hypothesis; the hypothesis only survives for a
-    holder this target does not model.
+    holder this target does not model. ``extra_modules`` names dependency
+    modules to report in ``sys.modules`` alongside the app's own.
     """
     findings = {
         'kind': 'note',
@@ -134,6 +139,9 @@ def inspect(system, inst, mod_name, form, phase):
         'in_ring': _ring_has(system, inst),
         'module_in_sys_modules': mod_name in sys.modules,
     }
+    if extra_modules:
+        findings['extra_modules'] = {
+            name: name in sys.modules for name in extra_modules}
     # Callback holder the manager's tick processes: _alarms holds (time,
     # action) pairs queued by set_alarm. An action bound to this app keeps it
     # alive after disable -- a known reference, counted here. The stand-in
@@ -188,13 +196,14 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
     cls = '_Control' if form == 'control' else spec[spec.rindex('.') + 1:]
     top = spec[spec.index('.') + 1:spec.rindex('.')]
     app = _Control() if form == 'control' else spec
+    extra = entry.get('extra_modules') or ()
     _cycle(tracer, system, face, 'warmup', 'control', _Control(), '_Control',
            None, 'first')
     pre_enable = common.free_after_collect()
     completed = 0
     for n in range(1, cycles + 1):
         if not _cycle(tracer, system, face, label, form, app, cls, top,
-                      'first' if n == 1 else 'cycle{}'.format(n)):
+                      'first' if n == 1 else 'cycle{}'.format(n), extra):
             break
         completed = n
     # Emitted after a failed cycle too, so partial evidence is not lost.
@@ -206,7 +215,8 @@ def run_cycle(tracer, system, face, entry, form, spec, cycles):
     )
 
 
-def _cycle(tracer, system, face, label, form, app, cls, top, attempt):
+def _cycle(tracer, system, face, label, form, app, cls, top, attempt,
+           extra_modules=()):
     """One enable/launch/exit/disable; return whether it completed.
 
     A function of its own, so that its locals are gone when it returns.
@@ -258,7 +268,7 @@ def _cycle(tracer, system, face, label, form, app, cls, top, attempt):
     # Emitted at once and never bound to a name, so the findings dict is not on
     # the heap the disable checkpoint measures.
     tracer.note(**inspect(system, inst, mod_name, form,
-                          '{}:{}'.format(label, attempt)))
+                          '{}:{}'.format(label, attempt), extra_modules))
     # Read free only through the checkpoint: a probe in this frame can still
     # see the instance through a stale VM stack slot left by the calls above.
     inst = None
