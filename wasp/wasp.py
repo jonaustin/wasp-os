@@ -106,6 +106,69 @@ def _key_alarm(d):
     """Get a sort key for alarms."""
     return d[0]
 
+class OnDemandEntry():
+    """A launcher entry for an application loaded when opened.
+
+    Holds only what the launcher shows (NAME and ICON) and what is needed
+    to load the application when it is opened: its class name and dotted
+    module path. The application is not imported until the entry is
+    opened.
+    """
+    def __init__(self, module, cls, name, icon):
+        self.MODULE = module
+        self.CLASS = cls
+        self.NAME = name
+        self.ICON = icon
+
+def _load_app(app, release_on_error=True):
+    """Import and construct an application, then release its module cache.
+
+    The imported module is dropped from ``sys.modules`` and from its
+    parent package after construction, as ``Manager.register()`` has
+    always done. On failure the module cache is released only when
+    ``release_on_error`` is true; the exception is always re-raised.
+    """
+    gc.collect()
+    modname = app[:app.rindex('.')]
+    # Use an explicit namespace: since Python 3.13 exec() inside a
+    # function works on a snapshot of the locals, so the import
+    # would not be visible to the eval() (and 'del' would fail).
+    ns = {}
+    release = True
+    try:
+        try:
+            exec('import ' + modname, ns)
+        except ImportError:
+            if modname.count('.') != 1 or not modname.startswith('apps.'):
+                raise
+            # Uploaded to /flash/apps, which boot.py puts on sys.path
+            modname = modname[5:]
+            app = app[5:]
+            exec('import ' + modname, ns)
+        app = eval(app + '()', ns)
+    except Exception:
+        release = release_on_error
+        raise
+    finally:
+        ns = None
+        if release:
+            if modname in sys.modules:
+                del sys.modules[modname]
+            # The import also bound the module as an attribute of its
+            # parent package, which would keep the module and its class
+            # alive after the instance has left the ring. Release only
+            # the module this function imported: an uploaded app is a
+            # top-level module with no parent, and a module whose body
+            # failed was never bound. hasattr, not except AttributeError:
+            # on the watch delattr of a missing module attribute raises
+            # KeyError.
+            if '.' in modname:
+                i = modname.rindex('.')
+                parent, leaf = modname[:i], modname[i + 1:]
+                if parent in sys.modules and hasattr(sys.modules[parent], leaf):
+                    delattr(sys.modules[parent], leaf)
+    return app
+
 class Manager():
     """Wasp-os system manager
 
@@ -119,6 +182,7 @@ class Manager():
 
     def __init__(self):
         self.app = None
+        self._entry = None
 
         self.bar = widgets.StatusBar()
 
@@ -226,49 +290,17 @@ class Manager():
         instance.
         """
         if isinstance(app, str):
-            # Collect first: what the import keeps then packs together
-            gc.collect()
-            modname = app[:app.rindex('.')]
-            # Use an explicit namespace: since Python 3.13 exec() inside a
-            # function works on a snapshot of the locals, so the import
-            # would not be visible to the eval() (and 'del' would fail).
-            ns = {}
             try:
-                try:
-                    exec('import ' + modname, ns)
-                except ImportError:
-                    if modname.count('.') != 1 or not modname.startswith('apps.'):
-                        raise
-                    # Uploaded to /flash/apps, which boot.py puts on sys.path
-                    modname = modname[5:]
-                    app = app[5:]
-                    exec('import ' + modname, ns)
-                app = eval(app + '()', ns)
+                app = _load_app(app, release_on_error=no_except)
             except Exception as e:
                 # Usually a MemoryError: give back whatever the import
                 # managed to allocate, so that the next application has
                 # a chance
                 app = None
-                ns = None
                 gc.collect()
                 if not no_except:
                     raise
                 sys.print_exception(e)
-            ns = None
-            if modname in sys.modules:
-                del sys.modules[modname]
-            # The import also bound the module as an attribute of its parent
-            # package, which would keep the module and its class alive after
-            # the instance has left the ring. Release only the module this
-            # function imported: an uploaded app is a top-level module with
-            # no parent, and a module whose body failed was never bound.
-            # hasattr, not except AttributeError: on the watch delattr of a
-            # missing module attribute raises KeyError.
-            if '.' in modname:
-                i = modname.rindex('.')
-                parent, leaf = modname[:i], modname[i + 1:]
-                if parent in sys.modules and hasattr(sys.modules[parent], leaf):
-                    delattr(sys.modules[parent], leaf)
             if not app:
                 return
 
@@ -396,14 +428,22 @@ class Manager():
 
     def switch(self, app):
         """Switch to the requested application.
+
+        ``app`` may be a live application instance, or an
+        :py:class:`OnDemandEntry` that is loaded when opened and released
+        when switched away from.
         """
         if self.app is app:
             return
+        if self._entry is not None and self._entry is app:
+            return
 
-        if self.app:
-            if 'background' in dir(self.app):
+        old = self.app
+        old_entry = self._entry
+        if old:
+            if 'background' in dir(old):
                 try:
-                    self.app.background()
+                    old.background()
                 except:
                     # Clear out the old app to ensure we don't recurse when
                     # we switch to to the CrashApp. It's a bit freaky but
@@ -411,17 +451,41 @@ class Manager():
                     # None because it won't re-run the system start up
                     # code (else clause).
                     self.app = True
+                    self._entry = None
+                    old = None
+                    old_entry = None
                     raise
+            # wasp-os-yvm.12: save the old app's state here.
 
         # Clear out any configuration from the old application
         self.event_mask = 0
         self.tick_period_ms = 0
         self.tick_expiry = None
 
-        self.app = app
+        # Drop the manager's references to the old app before collecting it
+        was_on_demand = old_entry is not None
+        self.app = None
+        self._entry = None
+        old = None
+        old_entry = None
+
+        if isinstance(app, OnDemandEntry):
+            try:
+                instance = _load_app(app.MODULE)
+            except Exception:
+                gc.collect()
+                raise
+            self.app = instance
+            self._entry = app
+        else:
+            if was_on_demand:
+                gc.collect()
+            self.app = app
+
         watch.display.mute(True)
         watch.drawable.reset()
-        app.foreground()
+        # wasp-os-yvm.12: restore the app's state here.
+        self.app.foreground()
         watch.display.mute(False)
 
     def navigate(self, direction=None):
