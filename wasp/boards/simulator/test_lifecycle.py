@@ -348,9 +348,10 @@ def _upload(tmp_path, name, text):
 
 def _tap(app, module):
     """Tap the checkbox of a module in the Software app."""
-    index = [m for m, _ in app.db].index(module)
+    index = [entry[0] for entry in app.db].index(module)
     app.page = index // 5
-    checkbox = app.db[index][1]
+    app._bind_page()
+    checkbox = app.widgets[index % 5]
     app.touch((wasp.EventType.TOUCH, 120, checkbox._im[1] + 20))
     return checkbox
 

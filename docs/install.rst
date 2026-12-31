@@ -695,7 +695,9 @@ run alone: ``tools/heapbench/derive_heap_size.sh`` derives the heap limit from
 the checked-in linker scripts -- no Arm toolchain or firmware build needed,
 cross-checked against a built ``firmware.elf`` with ``--elf`` when present --
 and ``tools/heapbench/build_target.sh`` builds the 32-bit target for one app
-configuration. The host-side checks run without Docker:
+configuration. ``tools/heapbench/target/trace_software.py`` measures the
+Software app over a long list; the start of that file tells how to run it. The
+host-side checks run without Docker:
 
 .. code-block:: sh
 

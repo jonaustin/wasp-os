@@ -3,49 +3,128 @@
 
 """Enabling applications with the Software app."""
 
+import gc
 import json
 import sys
+import weakref
 
 import pytest
 
+import appregistry
 import wasp
 from apps.system.software import SoftwareApp
 
+SIX = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot')
+
+
+def upload(root, name, body='pass'):
+    """Upload an app, named and labelled as the Software app expects."""
+    label = SoftwareApp._snake_case_to_pascal_case(name)
+    (root / 'apps' / (name + '.py')).write_text(
+        'class {}App():\n    NAME = "{}"\n'
+        '    def __init__(self):\n        {}\n'.format(label, label, body))
+
+
 @pytest.fixture
-def software(tmp_path, monkeypatch):
-    """The Software app, with one good and one broken uploaded app."""
-    uploads = tmp_path / 'apps'
-    uploads.mkdir()
-    (uploads / 'good_upload.py').write_text(
-        'class GoodUploadApp():\n    NAME = "Good"\n')
-    (uploads / 'bad_upload.py').write_text(
-        'class BadUploadApp():\n'
-        '    def __init__(self):\n        raise MemoryError()\n')
+def flash(tmp_path, monkeypatch):
+    """An empty /flash/apps, no built-in apps to list, and an empty ring."""
+    (tmp_path / 'apps').mkdir()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.syspath_prepend(str(uploads))
-    monkeypatch.setattr(sys, 'print_exception', lambda *args: None, raising=False)
+    monkeypatch.syspath_prepend(str(tmp_path / 'apps'))
+    monkeypatch.setattr(sys, 'print_exception', lambda *args: None,
+                        raising=False)
+    monkeypatch.setattr(appregistry, 'software_list', ())
     monkeypatch.setattr(wasp.system, 'launcher_ring', [])
+    monkeypatch.setattr(wasp.system, '_settings', {})
+    modules = set(sys.modules)
+    yield tmp_path
+    # The next test's upload of the same name is another file
+    for name in set(sys.modules) - modules:
+        del sys.modules[name]
+
+
+@pytest.fixture
+def live(monkeypatch):
+    """Count the checkboxes that exist, and the most that ever did."""
+    refs = weakref.WeakSet()
+
+    class Checkbox(wasp.widgets.Checkbox):
+        def __init__(self, *args):
+            super().__init__(*args)
+            refs.add(self)
+            count.most = max(count.most, len(refs))
+
+    def count():
+        gc.collect()
+        return len(refs)
+
+    count.most = 0
+    monkeypatch.setattr(wasp.widgets, 'Checkbox', Checkbox)
+    return count
+
+
+def opened():
     app = SoftwareApp()
     app.foreground()
     return app
 
+
+@pytest.fixture
+def software(flash):
+    """The Software app, with one good and one broken uploaded app."""
+    upload(flash, 'good_upload')
+    upload(flash, 'bad_upload', 'raise MemoryError()')
+    return opened()
+
+
+def swipe(app, direction):
+    app.swipe((direction, 120, 120))
+
+
+def touch_row(app, row):
+    app.touch((wasp.EventType.TOUCH, 120, row * 40 + 20))
+
+
 def tap(app, module):
-    """Tap the checkbox of a module, and return the checkbox."""
-    index = [m for m, _ in app.db].index(module)
-    app.page = index // 5
-    checkbox = app.db[index][1]
-    app.touch((wasp.EventType.TOUCH, 120, checkbox._im[1] + 20))
-    return checkbox
+    """Swipe to a module and tap its checkbox; return the checkbox."""
+    index = [entry[0] for entry in app.db].index(module)
+    while app.page != index // 5:
+        swipe(app, wasp.EventType.UP)
+    touch_row(app, index % 5)
+    return app.widgets[index % 5]
+
+
+def shown(app):
+    """What the checkboxes on screen say, top to bottom."""
+    assert [c._im[:2] for c in app.widgets] == \
+        [(0, row * 40) for row in range(len(app.widgets))]
+    return [(c.label, c.state) for c in app.widgets]
+
+
+def ring():
+    return [type(app).__name__ for app in wasp.system.launcher_ring]
+
 
 def test_enable_and_disable(software):
     assert tap(software, 'apps.good_upload').state
-    assert [a.NAME for a in wasp.system.launcher_ring] == ['Good']
+    assert ring() == ['GoodUploadApp']
     assert not tap(software, 'apps.good_upload').state
-    assert not wasp.system.launcher_ring
+    assert not ring()
 
-def test_an_app_that_cannot_load_is_unticked(software):
+
+def test_an_app_that_cannot_load_is_unticked(software, monkeypatch):
+    pulses = []
+    monkeypatch.setattr(wasp.watch.vibrator, 'pulse',
+                        lambda *args, **kwargs: pulses.append(1))
     assert not tap(software, 'apps.bad_upload').state
-    assert not wasp.system.launcher_ring
+    assert pulses == [1]
+    assert not ring()
+    # Nor is it ticked when the page is shown again, or saved as enabled
+    swipe(software, wasp.EventType.UP)
+    assert ('BadUpload', False) in shown(software)
+    software.background()
+    assert json.loads(open('settings.json').read())['apps'] == []
+
 
 def test_an_uploaded_app_that_is_now_built_in(tmp_path, monkeypatch):
     # Enabled from /flash/apps before an update that includes the app
@@ -60,9 +139,122 @@ def test_an_uploaded_app_that_is_now_built_in(tmp_path, monkeypatch):
     assert modules['CalculatorApp'] == 'apps.user.calculator'
     assert 'TimerApp' not in modules
 
-def test_the_list_is_sorted(software):
-    labels = [checkbox.label for _, checkbox in software.db]
-    assert labels == sorted(labels, key=str.lower)
-    assert 'BadUpload' in labels and 'GoodUpload' in labels
-    # Five to a page, from the top
-    assert [c._im[1] for _, c in software.db[:6]] == [0, 40, 80, 120, 160, 0]
+
+def test_the_list_is_sorted(flash, monkeypatch):
+    """Built-in and uploaded apps in one list, whatever their case."""
+    monkeypatch.setattr(appregistry, 'software_list',
+                        (('apps.user.delta', 'delta'), ('apps.user.b', 'Bee')))
+    for name in ('zulu', 'charlie', 'alpha', 'echo'):
+        upload(flash, name)
+    app = opened()
+    assert [label for label, _ in shown(app)] == \
+        ['Alpha', 'Bee', 'Charlie', 'delta', 'Echo']
+    swipe(app, wasp.EventType.UP)
+    assert [label for label, _ in shown(app)] == ['Zulu']
+
+
+@pytest.mark.parametrize('count', [0, 1, 5, 6, 23])
+def test_only_the_page_on_screen_has_checkboxes(flash, live, count):
+    names = ['app{:02}'.format(i) for i in range(count)]
+    for name in names:
+        upload(flash, name)
+    labels = [name.capitalize() for name in names]
+    pages = [labels[i:i + 5] for i in range(0, count, 5)] or [[]]
+
+    app = SoftwareApp()
+    for _ in range(3):
+        app.foreground()
+        # Round the whole list and back to the first page
+        for page in pages[1:] + pages[:1]:
+            swipe(app, wasp.EventType.UP)
+            assert shown(app) == [(label, False) for label in page]
+            assert live() == len(page)
+        app.background()
+        assert live() == 0
+        assert app.db is app.ticks is app.widgets is app.si is app.page \
+            is None
+    assert live.most == min(5, count)
+
+
+def test_swipes_wrap_around(flash):
+    for name in SIX:
+        upload(flash, name)
+    app = opened()
+    swipe(app, wasp.EventType.DOWN)
+    assert shown(app) == [('Foxtrot', False)]
+    swipe(app, wasp.EventType.UP)
+    assert [label for label, _ in shown(app)] == \
+        ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']
+
+
+def test_ticks_are_kept_across_pages(flash):
+    for name in SIX:
+        upload(flash, name)
+    app = opened()
+    tap(app, 'apps.bravo')
+    tap(app, 'apps.foxtrot')
+    assert ring() == ['BravoApp', 'FoxtrotApp']
+    assert shown(app) == [('Foxtrot', True)]
+    swipe(app, wasp.EventType.UP)
+    assert [label for label, state in shown(app) if state] == ['Bravo']
+    tap(app, 'apps.bravo')
+    swipe(app, wasp.EventType.UP)
+    assert shown(app) == [('Foxtrot', True)]
+    swipe(app, wasp.EventType.UP)
+    assert not any(state for _, state in shown(app))
+    assert ring() == ['FoxtrotApp']
+
+
+def test_a_tap_below_a_short_page_does_nothing(flash):
+    for name in SIX:
+        upload(flash, name)
+    app = opened()
+    swipe(app, wasp.EventType.UP)
+    for row in range(1, 6):
+        touch_row(app, row)
+    assert not ring()
+    swipe(app, wasp.EventType.UP)
+    assert not any(state for _, state in shown(app))
+
+
+def test_an_empty_list_is_harmless(flash):
+    app = opened()
+    swipe(app, wasp.EventType.DOWN)
+    swipe(app, wasp.EventType.UP)
+    touch_row(app, 0)
+    assert shown(app) == []
+    app.background()
+    assert json.loads((flash / 'settings.json').read_text())['apps'] == []
+
+
+def test_an_upload_of_a_built_in_app_is_listed_once(flash, monkeypatch):
+    monkeypatch.setattr(appregistry, 'software_list',
+                        (('apps.user.alarm', 'Alarm'),))
+    upload(flash, 'alarm')
+    app = opened()
+    assert shown(app) == [('Alarm', False)]
+    tap(app, 'apps.user.alarm')
+    assert type(wasp.system.launcher_ring[0]).__module__ == 'apps.user.alarm'
+
+
+def test_exit_saves_what_a_reboot_restores(flash, monkeypatch):
+    for name in SIX:
+        upload(flash, name)
+    app = opened()
+    tap(app, 'apps.foxtrot')
+    tap(app, 'apps.bravo')
+    app.background()
+    assert json.loads((flash / 'settings.json').read_text())['apps'] == \
+        ['apps.bravo.BravoApp', 'apps.foxtrot.FoxtrotApp']
+
+    system = wasp.Manager()
+    system.register_defaults()
+    system._load_settings()
+    monkeypatch.setattr(wasp.system, 'launcher_ring', system.launcher_ring)
+    assert {'BravoApp', 'FoxtrotApp'} <= set(ring())
+    assert 'AlphaApp' not in ring()
+
+    app = opened()
+    assert [label for label, state in shown(app) if state] == ['Bravo']
+    swipe(app, wasp.EventType.UP)
+    assert shown(app) == [('Foxtrot', True)]
