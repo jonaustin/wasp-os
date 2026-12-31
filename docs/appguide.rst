@@ -108,6 +108,14 @@ If an application does not support sleeping then it can simply not implement
 In this case the system manager will automatically return to the default
 application, typically the main clock face.
 
+An application that opts in to on-demand loading with ``ON_DEMAND = True`` is
+released when the watch sleeps whatever :py:meth:`~.TemplateApp.sleep` would
+return.  The manager switches to the default application and frees the
+application, as it does for any other switch away, so its ``sleep()`` is not
+called and returning True does not keep it active.
+:py:meth:`~.TemplateApp.sleep` and :py:meth:`~.TemplateApp.wake` keep the
+meaning described above for applications that are not loaded on demand.
+
 Some applications may support sleeping only under certain circumstances. For
 example a stopwatch may choose to remain active when the watch sleeps only if
 the stopwatch is running.

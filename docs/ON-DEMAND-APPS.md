@@ -68,7 +68,10 @@ unless it opts in, so nothing changes for an application nobody has checked.
 - **Saving:** wasp-os owns the files. An application only says what to save and
   how to put it back, so none has to invent its own storage.
 - **When something fails:** go back to the watch face and allow another try. A
-  damaged or missing save means the application starts fresh.
+  damaged or missing save means the application starts fresh. If you switch to
+  another application while one is still loading and that load then fails, you
+  stay on the application you switched to and the failed one stays in the
+  launcher for another try.
 
 ## What it costs
 
