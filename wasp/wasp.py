@@ -93,10 +93,23 @@ class PinHandler():
 # system manager is still running.
 _alive = getattr(watch, 'alive', None)
 
+# The watchdog's Hang exception, if the board provides one.  The browser
+# watch defines it on the watch module; the hardware boards get it from
+# waspnrf, which their watch module has already imported.  Recovery must
+# never turn a hang into a friendly message: the exception has to reach the
+# manager's crash path.
+_Hang = getattr(watch, 'Hang', None)
+if _Hang is None:
+    _Hang = getattr(sys.modules.get('waspnrf'), 'Hang', None)
+
 # Switching off before the battery runs flat, if the board can (see
 # System._check_battery)
 _power_off = getattr(watch, 'power_off', None)
 _POWER_OFF_MV = 3400
+
+def _is_hang(exc):
+    """Whether exc is the watchdog's Hang, which must not be recovered."""
+    return _Hang is not None and isinstance(exc, _Hang)
 
 def _key_app(d):
     """Get a sort key for apps."""
@@ -430,12 +443,45 @@ class Manager():
         """Cached copy of the current vibrator pulse duration in milliseconds"""
         return self._nfylev_ms
 
+    def _clear_on_demand(self):
+        """Drop the manager's state for the on-demand app being opened."""
+        self.event_mask = 0
+        self.tick_period_ms = 0
+        self.tick_expiry = None
+        self.app = None
+        self._entry = None
+
+    def _recover_on_demand(self):
+        """Return to the watch face after an on-demand open failed.
+
+        The failed application has already been released and collected.  The
+        watch face is foregrounded again, then a short message is drawn over
+        it with the pager's existing text rendering.  If that message cannot
+        be shown, the watch vibrates instead.  The display is unmuted on
+        every path, and the watchdog is not fed here.
+        """
+        self._clear_on_demand()
+        gc.collect()
+        try:
+            self.switch(self.quick_ring[0])
+            PagerApp.show_message('Could not open app.')
+        except Exception as e:
+            if _is_hang(e):
+                raise
+            watch.vibrator.pulse()
+        finally:
+            watch.display.mute(False)
+
     def switch(self, app):
         """Switch to the requested application.
 
         ``app`` may be a live application instance, or an
         :py:class:`OnDemandEntry` that is loaded when opened and released
-        when switched away from.
+        when switched away from.  A failed on-demand open recovers to the
+        watch face and leaves the entry in place for another try; an
+        ordinary exception from the old application's ``background()`` also
+        releases that application.  ``KeyboardInterrupt`` and the watchdog's
+        ``Hang`` are never recovered.
         """
         if self.app is app:
             return
@@ -448,12 +494,30 @@ class Manager():
             if 'background' in dir(old):
                 try:
                     old.background()
-                except:
-                    # Clear out the old app to ensure we don't recurse when
-                    # we switch to to the CrashApp. It's a bit freaky but
-                    # True has an empty directory and is is better than
-                    # None because it won't re-run the system start up
-                    # code (else clause).
+                except BaseException as e:
+                    if isinstance(e, Exception) and not _is_hang(e):
+                        if isinstance(app, OnDemandEntry):
+                            # Release the old application before recovering;
+                            # the new entry is not loaded.
+                            self._clear_on_demand()
+                            old = None
+                            old_entry = None
+                            gc.collect()
+                            self._recover_on_demand()
+                            return
+                        # Clear out the old app to ensure we don't recurse when
+                        # we switch to to the CrashApp. It's a bit freaky but
+                        # True has an empty directory and is is better than
+                        # None because it won't re-run the system start up
+                        # code (else clause).
+                        self.app = True
+                        self._entry = None
+                        old = None
+                        old_entry = None
+                        raise
+                    # KeyboardInterrupt and the watchdog's Hang are not
+                    # recovered.  Clear the old references so the crash switch
+                    # cannot re-enter background(), then propagate.
                     self.app = True
                     self._entry = None
                     old = None
@@ -476,9 +540,13 @@ class Manager():
         if isinstance(app, OnDemandEntry):
             try:
                 instance = _load_app(app.MODULE)
-            except Exception:
+            except Exception as e:
+                if _is_hang(e):
+                    gc.collect()
+                    raise
                 gc.collect()
-                raise
+                self._recover_on_demand()
+                return
             self.app = instance
             self._entry = app
         else:
@@ -486,11 +554,45 @@ class Manager():
                 gc.collect()
             self.app = app
 
-        watch.display.mute(True)
-        watch.drawable.reset()
-        # wasp-os-yvm.12: restore the app's state here.
-        self.app.foreground()
-        watch.display.mute(False)
+        if isinstance(app, OnDemandEntry):
+            watch.display.mute(True)
+            watch.drawable.reset()
+            # wasp-os-yvm.12: restore the app's state here.
+            try:
+                self.app.foreground()
+            except BaseException as e:
+                if isinstance(e, Exception) and not _is_hang(e):
+                    # foreground() started, so it may have changed state:
+                    # give background() one chance to undo what it can.  An
+                    # ordinary background() failure still releases the failed
+                    # app.  Hang and KeyboardInterrupt propagate.
+                    try:
+                        if 'background' in dir(self.app):
+                            self.app.background()
+                    except BaseException as be:
+                        self._clear_on_demand()
+                        instance = None
+                        if isinstance(be, Exception) and not _is_hang(be):
+                            pass
+                        else:
+                            raise
+                    else:
+                        self._clear_on_demand()
+                        instance = None
+                    gc.collect()
+                    self._recover_on_demand()
+                    return
+                self._clear_on_demand()
+                instance = None
+                raise
+            finally:
+                watch.display.mute(False)
+        else:
+            watch.display.mute(True)
+            watch.drawable.reset()
+            # wasp-os-yvm.12: restore the app's state here.
+            self.app.foreground()
+            watch.display.mute(False)
 
     def navigate(self, direction=None):
         """Navigate to a new application.
