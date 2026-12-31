@@ -1,0 +1,30 @@
+mem: total=5874, current=2440, peak=2448
+stack: 2464 out of 40000
+GC: total: 41536, used: 2128, free: 39408
+ No. of 1-blocks: 43, 2-blocks: 14, max blk sz: 12, max free sz: 2432
+{"low": null, "t_ms": 393069437, "status": "ok", "label": "workload:installed", "free": 39408, "stage": "interpreter", "delta": null}
+mem: total=23581, current=13303, peak=13367
+stack: 2464 out of 40000
+GC: total: 41536, used: 11904, free: 29632
+ No. of 1-blocks: 249, 2-blocks: 60, max blk sz: 30, max free sz: 1726
+{"t_ms": 393069443, "low": null, "status": "ok", "label": "workload:installed", "free": 29632, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40330, current=23128, peak=23288
+stack: 2464 out of 40000
+GC: total: 41536, used: 20992, free: 20544
+ No. of 1-blocks: 474, 2-blocks: 84, max blk sz: 30, max free sz: 1194
+{"low": null, "t_ms": 393069447, "status": "ok", "label": "workload:installed", "free": 20544, "stage": "manager", "delta": 9088}
+mem: total=79986, current=34508, peak=35476
+stack: 2464 out of 40000
+GC: total: 41536, used: 27152, free: 14384
+ No. of 1-blocks: 640, 2-blocks: 101, max blk sz: 30, max free sz: 859
+{"low": null, "t_ms": 393069461, "status": "ok", "label": "workload:installed", "free": 14384, "stage": "registered_defaults", "delta": 6160}
+mem: total=87703, current=36710, peak=37694
+stack: 2464 out of 40000
+GC: total: 41536, used: 25680, free: 15856
+ No. of 1-blocks: 596, 2-blocks: 97, max blk sz: 30, max free sz: 797
+{"low": null, "t_ms": 393069465, "status": "ok", "label": "workload:installed", "free": 15856, "stage": "restored_settings", "delta": -1472}
+mem: total=104433, current=50636, peak=50888
+stack: 2464 out of 40000
+GC: total: 41536, used: 26016, free: 15520
+ No. of 1-blocks: 598, 2-blocks: 97, max blk sz: 30, max free sz: 797
+{"low": 1120, "t_ms": 393069499, "status": "ok", "label": "workload:installed", "free": 15520, "stage": "first_face_draw", "delta": 336}
