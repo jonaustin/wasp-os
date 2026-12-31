@@ -105,6 +105,18 @@ def _gen_fixture_for_revision(revision):
     we need to check out that revision first, overlay the probe files,
     generate, then restore.
     """
+    # Save the probe files before checking out (they won't exist on old revs)
+    probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
+    variant_toml_src = os.path.join(
+        HERE, 'fixture_wasp_toml_with_flashlight.toml')
+    build_target_src = os.path.join(HERE, 'build_target.sh')
+    with open(probe_src, 'rb') as fh:
+        probe_content = fh.read()
+    with open(variant_toml_src, 'rb') as fh:
+        variant_toml_content = fh.read()
+    with open(build_target_src, 'rb') as fh:
+        build_target_content = fh.read()
+
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
         ['git', 'rev-parse', 'HEAD'], cwd=REPO,
@@ -129,28 +141,29 @@ def _gen_fixture_for_revision(revision):
 
         # Overlay the probe files onto the checked-out revision
         # (the old revision doesn't have them)
-        probe_files = [
-            'tools/heapbench/target/probe_on_demand.py',
-            'tools/heapbench/fixture_wasp_toml_with_flashlight.toml',
-        ]
-        for pf in probe_files:
-            src = os.path.join(HERE, os.path.relpath(pf, HERE))
-            dst = os.path.join(REPO, pf)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy(src, dst)
-            print('overlaid %s' % pf, file=sys.stderr)
+        probe_dst = os.path.join(REPO, 'tools', 'heapbench', 'target',
+                                 'probe_on_demand.py')
+        os.makedirs(os.path.dirname(probe_dst), exist_ok=True)
+        with open(probe_dst, 'wb') as fh:
+            fh.write(probe_content)
+        print('overlaid probe_on_demand.py', file=sys.stderr)
+
+        variant_dst = os.path.join(REPO, 'tools', 'heapbench',
+                                   'fixture_wasp_toml_with_flashlight.toml')
+        with open(variant_dst, 'wb') as fh:
+            fh.write(variant_toml_content)
+        print('overlaid fixture_wasp_toml_with_flashlight.toml',
+              file=sys.stderr)
 
         # Overlay the build_target.sh edit (add probe to TARGET_MODULES)
-        build_target = os.path.join(REPO, 'tools', 'heapbench',
-                                    'build_target.sh')
-        with open(build_target) as fh:
-            content = fh.read()
+        build_dst = os.path.join(REPO, 'tools', 'heapbench', 'build_target.sh')
+        content = build_target_content.decode()
         if 'probe_on_demand.py' not in content:
             # Add probe_on_demand.py to TARGET_MODULES
             content = content.replace(
                 "'workload.py'",
                 "'workload.py', 'probe_on_demand.py'")
-            with open(build_target, 'w') as fh:
+            with open(build_dst, 'w') as fh:
                 fh.write(content)
             print('overlaid build_target.sh (added probe to TARGET_MODULES)',
                   file=sys.stderr)
