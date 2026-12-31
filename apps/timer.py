@@ -55,18 +55,41 @@ _BUTTON_Y = const(200)
 
 class TimerApp():
     """Allows the user to set a vibration alarm.
+
+    The duration and state are retained as plain numbers; the spinner
+    controls are built only while the edit screen is on screen, so a
+    hidden or running timer retains no widgets.
     """
     NAME = 'Timer'
     ICON = icon
 
     def __init__(self):
         """Initialize the application."""
-        self.minutes = widgets.Spinner(50, 60, 0, 99, 2)
-        self.seconds = widgets.Spinner(130, 60, 0, 59, 2)
+        self.minutes = 10
+        self.seconds = 0
         self.current_alarm = None
-
-        self.minutes.value = 10
         self.state = _STOPPED
+        self._spinners = None
+
+    def _build_spinners(self):
+        """Create the editing controls from the retained duration."""
+        minutes = widgets.Spinner(50, 60, 0, 99, 2)
+        minutes.value = self.minutes
+        seconds = widgets.Spinner(130, 60, 0, 59, 2)
+        seconds.value = self.seconds
+        self._spinners = (minutes, seconds)
+
+    def _release_spinners(self):
+        """Sync any edited values back and release the editing controls.
+
+        A no-op when the controls are already gone, which is the normal
+        case for a programmatic start or a background while running.
+        """
+        if self._spinners is None:
+            return
+        self.minutes = self._spinners[0].value
+        self.seconds = self._spinners[1].value
+        self._spinners = None
 
     def foreground(self):
         """Activate the application."""
@@ -78,6 +101,7 @@ class TimerApp():
         """De-activate the application."""
         if self.state == _RINGING:
             self.state = _STOPPED
+        self._release_spinners()
 
     def tick(self, ticks):
         """Notify the application that its periodic tick is due."""
@@ -96,7 +120,8 @@ class TimerApp():
         elif self.state == _RUNNING:
             self._stop()
         else:  # _STOPPED
-            if self.minutes.touch(event) or self.seconds.touch(event):
+            spin_m, spin_s = self._spinners
+            if spin_m.touch(event) or spin_s.touch(event):
                 pass
             else:
                 y = event[2]
@@ -105,9 +130,10 @@ class TimerApp():
 
 
     def _start(self):
+        self._release_spinners()
         self.state = _RUNNING
         now = wasp.watch.rtc.time()
-        self.current_alarm = now + self.minutes.value * 60 + self.seconds.value
+        self.current_alarm = now + self.minutes * 60 + self.seconds
         wasp.system.set_alarm(self.current_alarm, self._alert)
         self._draw()
 
@@ -133,11 +159,13 @@ class TimerApp():
             draw.string(':', 110, 120-14, width=20)
             self._update()
         else:  # _STOPPED
+            if self._spinners is None:
+                self._build_spinners()
             draw.set_font(fonts.sans28)
             draw.string(':', 110, 120-14, width=20)
 
-            self.minutes.draw()
-            self.seconds.draw()
+            self._spinners[0].draw()
+            self._spinners[1].draw()
 
             self._draw_play(114, _BUTTON_Y)
 

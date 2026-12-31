@@ -263,7 +263,7 @@ def _arm(name, system):
     if name == 'timer':
         app = _by_name(system.launcher_ring, 'Timer')
         callback = _wrapped_alert(app, calls)
-        app.minutes.value = 1
+        app.minutes = 1
         app._start()
         return app, calls, callback, app.current_alarm
 
