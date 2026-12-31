@@ -676,6 +676,70 @@ def test_retention_proxy_text(monkeypatch, after, tail):
         'retention proxy terminal frozen: free before enable 4208 B, ' + tail)
 
 
+def test_lifecycle_extra_modules_named_when_requested(monkeypatch):
+    # On-demand loading's acceptance needs the residual module cost named:
+    # extra_modules (optional per lifecycle.json entry) reports the named
+    # dependency modules in sys.modules, present or absent.
+    host = _LifecycleHost(monkeypatch)
+    monkeypatch.setitem(sys.modules, 'ppg', types.ModuleType('ppg'))
+    host.lib.run_cycle(host, host, object(),
+                       {'label': 'x', 'extra_modules': ['ppg', 'absent']},
+                       'uploaded', 'apps.x.XApp', 1)
+    named = [n for n in host.notes if 'extra_modules' in n]
+    assert named
+    assert named[0]['extra_modules'] == {'ppg': True, 'absent': False}
+
+
+def test_lifecycle_extra_modules_absent_when_not_named(monkeypatch):
+    # Existing traces are unchanged: without extra_modules the findings
+    # carry no such key.
+    host = _LifecycleHost(monkeypatch).run()
+    assert not any('extra_modules' in n for n in host.notes)
+
+
+def test_loadcost_times_the_first_launch(monkeypatch):
+    # First-launch latency for an app the capacity set skips as
+    # already-enabled: loadcost times the existing system.switch() call and
+    # records it as launch_ms, so an app that imports a dependency at use
+    # time moves that cost from delta_register into launch_ms.
+    monkeypatch.syspath_prepend(str(HEAPBENCH / 'target'))
+    fake_time = types.ModuleType('time')
+    now = [0]
+    fake_time.ticks_us = lambda: now[0]
+    fake_time.ticks_diff = lambda a, b: a - b
+    monkeypatch.setitem(sys.modules, 'time', fake_time)
+    lib = importlib.reload(importlib.import_module('loadcost'))
+    # CPython has no gc.mem_free(); the free bytes are not what this test
+    # checks, the switch timing is.
+    monkeypatch.setattr(lib, '_free', lambda: 1000)
+
+    class System:
+        def __init__(self, fail=False):
+            self.launcher_ring = []
+            self.fail = fail
+
+        def register(self, spec):
+            if self.fail:
+                raise MemoryError
+
+            class HeartApp:
+                pass
+            self.launcher_ring.append(HeartApp())
+
+        def switch(self, app):
+            now[0] += 2500
+
+    result = lib._measure(System(), 'apps.user.heart.HeartApp', 'HeartApp')
+    (free_before, free_after_register, free_after_launch, inst, exc_name,
+     launch_exc, launch_ms) = result
+    assert exc_name is None and launch_exc is None
+    assert launch_ms == 2  # 2500 us of switch time
+
+    failed = lib._measure(System(fail=True), 'apps.user.heart.HeartApp',
+                          'HeartApp')
+    assert failed[4] == 'MemoryError' and failed[6] is None
+
+
 class _FaceHost:
     """Just enough of the manager and tracer for face_switch()."""
 

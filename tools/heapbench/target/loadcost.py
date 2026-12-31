@@ -12,12 +12,16 @@ of those hides part of its cost. The figure therefore includes any module the
 app imports that wasp-os itself has not.
 
 Records the retained delta (``free_before - free_after``; positive = more
-retained) after ``register`` and after the first ``foreground()``, plus the
-module ``__file__`` as origin evidence.
+retained) after ``register`` and after the first ``foreground()``, the wall
+time of that first ``foreground()`` as ``launch_ms``, plus the module
+``__file__`` as origin evidence.  The timing point matters for an app that
+loads a dependency on first use: its ``register`` delta drops and the load
+appears in ``launch_ms`` instead, so the two records together separate the
+cold-boot cost from the first-launch cost.
 """
-
 import gc
 import sys
+import time
 
 
 def _emit(tracer, rec):
@@ -69,19 +73,23 @@ def _measure(system, app, cls):
     try:
         system.register(app)
     except Exception as exc:  # noqa: BLE001 - classify, never swallow
-        return start, None, None, None, type(exc).__name__, None
+        return start, None, None, None, type(exc).__name__, None, None
     registered = _free()
     for inst in system.launcher_ring:
         if type(inst).__name__ == cls:
             break
     else:
-        return start, registered, None, None, 'NotInRing', None
+        return start, registered, None, None, 'NotInRing', None, None
+    t0 = time.ticks_us()
     try:
         system.switch(inst)
     except Exception as exc:  # noqa: BLE001
         launch_exc = type(exc).__name__
+    # The first switch is what an on-demand load pays: a module the app
+    # imports at use time shows here, not in the register delta.
+    launch_ms = time.ticks_diff(time.ticks_us(), t0) // 1000
     launched = _free()
-    return start, registered, launched, inst, None, launch_exc
+    return start, registered, launched, inst, None, launch_exc, launch_ms
 
 
 def _free():
@@ -117,12 +125,13 @@ def main():
     if form == 'control':
         app, cls = _Control(), '_Control'
     (free_before, free_after_register, free_after_launch, inst, exc_name,
-     launch_exc) = _measure(system, app, cls)
+     launch_exc, launch_ms) = _measure(system, app, cls)
     if exc_name is not None:
         _emit(tracer, {
             'stage': 'loadcost:' + form, 'status': 'failed', 'app': label,
             'form': form, 'spec': spec, 'mpy_bytes': mpy,
-            'exception': exc_name, 't_ms': 0, 'label': tracer._label})
+            'exception': exc_name, 'launch_ms': None, 't_ms': 0,
+            'label': tracer._label})
         return
 
     origin_file, origin_via = _origin_file(inst)
@@ -135,18 +144,19 @@ def main():
         'delta_register': free_before - free_after_register,
         'free_after_launch': free_after_launch,
         'delta_launch': free_before - free_after_launch,
-        'launch_exception': launch_exc,
+        'launch_exception': launch_exc, 'launch_ms': launch_ms,
         'origin_file': origin_file, 'origin_via': origin_via,
         't_ms': 0, 'label': tracer._label})
 
 
-try:
-    main()
-except Exception as exc:  # noqa: BLE001 - report, never swallow silently
-    sys.stderr.write('loadcost failed: {}\n'.format(exc))
+if __name__ == '__main__':  # imported by the host tests; run as a script
     try:
-        sys.stderr.write('heapbench stand-in exception: {} {}\n'.format(
-            type(exc).__name__, exc))
-    except Exception:
-        pass
-    sys.exit(1)
+        main()
+    except Exception as exc:  # noqa: BLE001 - report, never swallow silently
+        sys.stderr.write('loadcost failed: {}\n'.format(exc))
+        try:
+            sys.stderr.write('heapbench stand-in exception: {} {}\n'.format(
+                type(exc).__name__, exc))
+        except Exception:
+            pass
+        sys.exit(1)
