@@ -51,8 +51,10 @@ once they are, it can point at upstream directly.
 Wasp-os can be configured to include a custom selection of apps and watch faces using the wasp.toml file.
 There are many more apps available than can fit on a device. Choose your favorites and roll your own flavor of wasp.
 Apps that are configured as quick_ring will be automatically added to the wasp quick ring (swipe left and right from
-the watch face). If an app is configured with auto load it will load into memory at startup and any apps that
-are not auto loaded can be enabled using the software app. Add as many watch faces as you like and switch
+the watch face). If an app is configured with auto load it will load into memory at startup, unless it
+opts in to on-demand loading with ``ON_DEMAND = True``, in which case only its launcher entry is created
+at startup and it loads when opened; any apps that are not auto loaded can be enabled using the
+software app. Add as many watch faces as you like and switch
 between them using the faces app.
 
 ## Memory, storage, and module loading
@@ -144,9 +146,11 @@ it in front and shows no failure message, and the failed entry stays in the
 launcher ring for a retry. The display is unmuted on every path. An
 application is still released when its `background()` fails;
 `KeyboardInterrupt` and the watchdog's `Hang` are never
-swallowed and recovery does not feed the watchdog. No shipped application
-opts in and no normal build creates entries, so existing applications, watch
-faces, the quick ring, direct instances and custom `main.py` behave as before.
+swallowed and recovery does not feed the watchdog. The About application
+opts in and the default build creates one entry for it; Flashlight also
+carries the opt-in, but the checked-in `wasp.toml` does not enable it.
+Everything else -- existing applications, watch faces, the quick ring,
+direct instances and custom `main.py` -- behaves as before.
 
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application

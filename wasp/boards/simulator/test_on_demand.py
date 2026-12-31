@@ -18,6 +18,7 @@ import gc
 import importlib
 import sys
 import types
+import weakref
 
 import pytest
 
@@ -1462,9 +1463,16 @@ OD_BETA = ('od_plugin.beta.BetaApp', 'BetaApp', 'Beta', 'icons.app')
 
 
 @pytest.fixture
-def od_registry(monkeypatch):
-    """A registry listing the alpha and beta fixtures as on-demand."""
+def od_boot(monkeypatch, tmp_path, events, plugin_pkg):
+    """A booted watch whose registry lists only the fixture apps.
+
+    The list is installed before the boot, so the default registry's
+    About entry never enters the ring and the whole-ring assertions of
+    the tests below see only these fixtures.
+    """
     monkeypatch.setattr(appregistry, 'on_demand_list', (OD_ALPHA, OD_BETA))
+    with start_watch(monkeypatch, tmp_path) as system:
+        yield system
 
 
 def _od_entries(system):
@@ -1472,9 +1480,8 @@ def _od_entries(system):
             if type(a).__name__ == 'OnDemandEntry']
 
 
-def test_register_listed_app_adds_entry_without_loading(boot, events,
-                                                        od_registry):
-    system = boot
+def test_register_listed_app_adds_entry_without_loading(events, od_boot):
+    system = od_boot
 
     system.register('od_plugin.alpha.AlphaApp')
 
@@ -1492,9 +1499,8 @@ def test_register_listed_app_adds_entry_without_loading(boot, events,
     assert entry.ICON is icons.app
 
 
-def test_register_listed_app_keeps_one_ring_member(boot, events,
-                                                   od_registry):
-    system = boot
+def test_register_listed_app_keeps_one_ring_member(events, od_boot):
+    system = od_boot
 
     system.register('od_plugin.alpha.AlphaApp')
     system.register('od_plugin.alpha.AlphaApp')
@@ -1513,15 +1519,15 @@ def test_register_listed_app_keeps_one_ring_member(boot, events,
     assert not [a for a in _od_entries(system) if a.CLASS == 'BetaApp']
 
 
-def test_register_listed_app_sorted_by_name(boot, od_registry):
-    system = boot
+def test_register_listed_app_sorted_by_name(od_boot):
+    system = od_boot
     system.register('od_plugin.beta.BetaApp')
     system.register('od_plugin.alpha.AlphaApp')
     assert [a.NAME for a in _od_entries(system)] == ['Alpha', 'Beta']
 
 
-def test_quick_ring_and_watch_face_still_load(boot, events, od_registry):
-    system = boot
+def test_quick_ring_and_watch_face_still_load(events, od_boot):
+    system = od_boot
 
     system.register('od_plugin.alpha.AlphaApp', quick_ring=True)
     assert type(system.quick_ring[-1]).__name__ == 'AlphaApp'
@@ -1535,8 +1541,8 @@ def test_quick_ring_and_watch_face_still_load(boot, events, od_registry):
     assert not _od_entries(system)
 
 
-def test_unlisted_app_loads_as_before(boot, events, monkeypatch):
-    system = boot
+def test_unlisted_app_loads_as_before(events, od_boot, monkeypatch):
+    system = od_boot
     # An opted-in source outside the registry list is still loaded
     monkeypatch.setattr(appregistry, 'on_demand_list', (OD_BETA,))
 
@@ -1587,11 +1593,199 @@ def test_restore_registers_listed_app_without_loading(tmp_path, monkeypatch,
                     if e.startswith(('import:', 'construct:'))]
 
 
-def test_unregister_removes_entry(boot, od_registry):
-    system = boot
+def test_unregister_removes_entry(od_boot):
+    system = od_boot
     system.register('od_plugin.alpha.AlphaApp')
     assert len(_od_entries(system)) == 1
 
     module = importlib.import_module('od_plugin.alpha')
     system.unregister(module.AlphaApp)
     assert not _od_entries(system)
+
+
+# --- The real applications that have opted in ------------------------------
+#
+# The fixtures above prove the mechanism; these tests run the real
+# apps/flashlight.py and wasp/apps/system/about.py through it. conftest
+# imports every app module at collection, so each test first removes the
+# collection-time module (and the attribute the import bound on its
+# parent package) and restores it afterwards: the entry assertions then
+# measure what the manager did, and the class an open constructs is a
+# fresh one, not the collected class pytest holds a reference to. Note
+# the module is released from sys.modules once constructed, as every
+# load is, so it is absent while the application is open too.
+
+FLASHLIGHT_TUPLE = ('apps.flashlight.FlashlightApp', 'FlashlightApp',
+                    'Torch', 'icons.torch')
+
+
+@pytest.fixture
+def unloaded_flashlight():
+    """Drop the collection-time flashlight module, restored afterwards.
+
+    Yields the collected FlashlightApp class, or None when the module was
+    never imported: an open must construct a fresh class, proving the
+    module was imported when the entry opened.
+    """
+    import apps
+    mod = sys.modules.pop('apps.flashlight', None)
+    collected = mod.FlashlightApp if mod is not None else None
+    if mod is not None:
+        del apps.flashlight
+    try:
+        yield collected
+    finally:
+        if mod is not None:
+            sys.modules['apps.flashlight'] = mod
+            apps.flashlight = mod
+
+
+@pytest.fixture
+def unloaded_about():
+    """Drop the collection-time about module, restored afterwards.
+
+    Yields the collected AboutApp class, or None, as above.
+    """
+    import apps.system
+    mod = sys.modules.pop('apps.system.about', None)
+    collected = mod.AboutApp if mod is not None else None
+    if mod is not None:
+        del apps.system.about
+    try:
+        yield collected
+    finally:
+        if mod is not None:
+            sys.modules['apps.system.about'] = mod
+            apps.system.about = mod
+
+
+def _count_backgrounds(app):
+    """Count background() calls on one instance, still running the real one."""
+    calls = []
+    original = app.background
+
+    def counting():
+        calls.append(1)
+        original()
+
+    app.background = counting
+    return calls
+
+
+def _refs(app):
+    gc.collect()
+    return weakref.ref(app), weakref.ref(type(app))
+
+
+def _dead(refs):
+    gc.collect()
+    return all(ref() is None for ref in refs)
+
+
+def test_real_flashlight_opens_closes_reopens_and_sleeps(
+        unloaded_flashlight, boot, backlight, monkeypatch):
+    """The real Torch: an entry until opened, brightness back on close."""
+    collected = unloaded_flashlight
+    system = boot
+    face = system.quick_ring[0]
+    saved_brightness = system.brightness
+
+    # A test configuration enabling the real app: wasp.toml stays as it is.
+    monkeypatch.setattr(appregistry, 'on_demand_list', (FLASHLIGHT_TUPLE,))
+    system.register('apps.flashlight.FlashlightApp')
+
+    assert 'apps.flashlight' not in sys.modules
+    entries = [a for a in system.launcher_ring
+               if getattr(a, 'CLASS', None) == 'FlashlightApp']
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry.NAME == 'Torch'
+    assert entry.ICON is icons.torch
+
+    # Open through the launcher: imported, constructed, foregrounded. The
+    # fresh class proves the import happened at the open, and the module
+    # is already released again, as every load releases it.
+    launch_via_launcher(system, entry)
+    app = system.app
+    assert type(app).__name__ == 'FlashlightApp'
+    assert type(app) is not collected
+    assert 'apps.flashlight' not in sys.modules
+    assert system.brightness == 3
+    calls = _count_backgrounds(app)
+    refs = _refs(app)
+
+    # Close: backgrounded once, brightness restored, everything released,
+    # the entry kept. The local reference goes first: it would keep the
+    # instance alive on its own.
+    del app
+    system.switch(face)
+    assert calls == [1]
+    assert system.app is face
+    assert system.brightness == saved_brightness
+    assert _dead(refs)
+    assert 'apps.flashlight' not in sys.modules
+    assert entry in system.launcher_ring
+
+    # Reopen: a fresh instance -- the first is dead, asserted above.
+    launch_via_launcher(system, entry)
+    app2 = system.app
+    assert type(app2).__name__ == 'FlashlightApp'
+    assert app2._ntouch == 1
+    assert system.brightness == 3
+    refs2 = _refs(app2)
+
+    # Sleep releases it too, with the brightness restored.
+    system.sleep()
+    del app2
+    assert system.app is face
+    assert system.brightness == saved_brightness
+    assert _dead(refs2)
+    assert 'apps.flashlight' not in sys.modules
+    assert entry in system.launcher_ring
+
+
+def test_real_about_is_an_entry_until_opened(unloaded_about, boot):
+    """The real About: an entry in the default registry, pages intact."""
+    collected = unloaded_about
+    system = boot
+    face = system.quick_ring[0]
+
+    entries = [a for a in system.launcher_ring
+               if getattr(a, 'CLASS', None) == 'AboutApp']
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry.NAME == 'About'
+    assert entry.ICON is icons.about
+    assert 'apps.system.about' not in sys.modules
+
+    # Open through the launcher; a fresh class proves the import happened.
+    launch_via_launcher(system, entry)
+    app = system.app
+    assert type(app).__name__ == 'AboutApp'
+    assert type(app) is not collected
+    assert 'apps.system.about' not in sys.modules
+    assert app._page == 0
+    assert app._pages >= 2
+    # Swiping cycles the pages with wrap-around, both ways.
+    for _ in range(app._pages):
+        app.swipe((wasp.EventType.UP, 120, 120))
+    assert app._page == 0
+    app.swipe((wasp.EventType.DOWN, 120, 120))
+    assert app._page == app._pages - 1
+    calls = _count_backgrounds(app)
+    refs = _refs(app)
+
+    # Close: backgrounded once, released, the entry kept. The local
+    # reference goes first: it would keep the instance alive on its own.
+    del app
+    system.switch(face)
+    assert calls == [1]
+    assert system.app is face
+    assert _dead(refs)
+    assert 'apps.system.about' not in sys.modules
+    assert entry in system.launcher_ring
+
+    # Reopen works.
+    launch_via_launcher(system, entry)
+    assert type(system.app).__name__ == 'AboutApp'
+    assert system.app._page == 0

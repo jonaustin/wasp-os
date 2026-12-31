@@ -4,7 +4,8 @@
 The scan parses app sources with ast and must never import or execute
 them: the fixtures below would fail at import time, and the generator
 still reads their NAME and ICON constants. The default wasp.toml must
-keep generating the same three lists, with an empty on_demand_list.
+keep generating the same three lists, with only the opted-in About app
+in on_demand_list.
 """
 import ast
 import sys
@@ -37,8 +38,8 @@ class ClockApp(object):
 """
 
 # The default wasp.toml's registry as generated before the on-demand
-# scan existed (with the new empty on_demand_list). The header keeps its
-# trailing space, as the generator has always emitted it.
+# scan existed, plus the entry the opted-in About system app yields.
+# The header keeps its trailing space, as the generator has always emitted it.
 _HEADER = ('# This file is auto generated from the wasp.toml. '
            'Manual changes will be overwritten. \n\n')
 DEFAULT_REGISTRY = """\
@@ -70,6 +71,7 @@ autoload_list = (
 )
 
 on_demand_list = (
+    ('apps.system.about.AboutApp', 'AboutApp', 'About', 'icons.about'),
 )
 
 """
@@ -211,11 +213,27 @@ class FlashlightApp(object):
          "Bob's \"torch\"", 'icons.torch')]
 
 
-def test_default_config_keeps_existing_lists_and_empty_on_demand():
+def test_default_config_keeps_existing_lists_and_about_entry():
     with open(REPO / 'wasp.toml', 'rb') as config_file:
         config = tomllib.load(config_file)
     text = configure_wasp_apps.registry(config, base=REPO)
     assert text == _HEADER + DEFAULT_REGISTRY
+
+
+def test_real_opted_in_sources_scan_to_their_entries():
+    # The repo's own sources, through the real build path: flashlight.py
+    # carries the opt-in and a config may enable it, and about.py opts in
+    # through the fixed system-app list without a wasp.toml entry.
+    config = {
+        'app': [{'file': 'apps/flashlight.py'}],
+        'watchface': [{'file': 'watch_faces/clock.py', 'default': True}],
+    }
+    text = configure_wasp_apps.registry(config, base=REPO)
+    entries = _on_demand(text)
+    assert ('apps.user.flashlight.FlashlightApp', 'FlashlightApp', 'Torch',
+            'icons.torch') in entries
+    assert ('apps.system.about.AboutApp', 'AboutApp', 'About',
+            'icons.about') in entries
 
 
 OPTIN = """\

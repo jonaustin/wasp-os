@@ -16,6 +16,7 @@ import icons
 
 class FlashlightApp(object):
     """Trivial flashlight application."""
+    ON_DEMAND = True
     NAME = 'Torch'
     ICON = icons.torch
 
