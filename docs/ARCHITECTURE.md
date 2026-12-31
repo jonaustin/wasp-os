@@ -139,4 +139,28 @@ native-code layout (frozen with ``-march=armv7m``,
 scope note lists what is and is not measured; the baseline behind these rows is
 in ``tools/heapbench/baseline/``.
 
+Readings from a real PineTime are the reference for the memory work; emulator
+figures only compare builds. The first reading is the "before" for the
+on-demand application work:
+
+| Real watch, 2026-12-30         | Reading |
+|--------------------------------|---------|
+| Firmware                       | a835b03 with local edits, before any of the on-demand work's memory changes |
+| Free heap after `gc.collect()` | 12160 B |
+| Largest free block             | 7392 B (462 GC blocks of 16 B) |
+| GC heap total                  | 41536 B |
+| Uptime                         | about 11 hours |
+| Loaded                         | Terminal (face, built in), Stopwatch, Heart, Steps, About, Settings, Software |
+
+It is not yet a like-for-like check of the emulator, which has not been run
+with this firmware, set of applications and uptime. To repeat the reading, which
+writes nothing to the watch:
+
+```sh
+wasptool info
+wasptool eval "import gc,micropython,wasp; gc.collect(); print(gc.mem_free(), [type(a).__name__ for a in wasp.system.quick_ring+wasp.system.launcher_ring]); micropython.mem_info()"
+```
+
+`max free sz` in the output is the largest free block, in 16-byte GC blocks.
+
 See the {ref}`uploading, precompilation and freezing sections in the application guide <Uploading in source code form>`.
