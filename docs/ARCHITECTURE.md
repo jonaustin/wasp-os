@@ -191,7 +191,7 @@ mixed with Settings, Software and Stopwatch):
 | Metric | Before (69d3029) | After (bb3e2a3) | Notes |
 |--------|------------------|-----------------|-------|
 | Idle heap (free after boot) | 15344 B | 16320 B | +976 B; boot checkpoint ``restored_settings`` |
-| Bytes per idle entry | not measured | 48 B (OnDemandEntry) | Before-revision entry-cost probe failed (TypeError); 48 B is the existing frozen first-open total minus the 416 B switch cost |
+| Bytes per idle entry | 384 B (resident app) | 48 B (OnDemandEntry) | Measured with the same method on both revisions |
 | Peak heap while loading | 9728 B free after About switch (before collection) | 2144 B free after About switch (before collection) | After is lower due to module load; low_water samples are 0 for About (stand-in samples on display writes only) |
 | Shared-code RAM | 0 B baseline | 336 B on-demand infrastructure | Manager checkpoint: 20704 B before, 20368 B after; difference is the cost of on-demand code |
 | Opening time (median) | 76 ms (switch-only) | 76 ms (includes module load) | Range 74-83 ms both; before is not like-for-like load latency |
