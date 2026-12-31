@@ -190,20 +190,21 @@ mixed with Settings, Software and Stopwatch):
 
 | Metric | Before (69d3029) | After (bb3e2a3) | Notes |
 |--------|------------------|-----------------|-------|
-| Idle heap (free after boot) | 14080 B | 15696 B | +1616 B; includes probe footprint |
-| Bytes per idle entry | 464 B (resident app) | 48 B (OnDemandEntry) | Measured with the same method |
-| Peak heap while loading | switch-only (no module load) | low-water sample | Stand-in samples on display writes; import/construction peak before first draw not captured |
-| Shared-code RAM | 0 B (no on-demand code) | boot-checkpoint difference | On-demand infrastructure cost |
-| Opening time (median) | switch-only | includes module load | Before is not like-for-like load latency |
-| Internal flash free | 4.9 KB | 3.4 KB | Default PineTime build |
-| Free heap stability | 0 B spread over 20 rounds | 0 B spread over 20 rounds | Both level off |
-| Largest free block stability | levels off | levels off | No fragmentation |
+| Idle heap (free after boot) | 15344 B | 16320 B | +976 B; boot checkpoint ``restored_settings`` |
+| Bytes per idle entry | 464 B (frozen first-open total) | 48 B (OnDemandEntry) | Before is existing docs figure; probe entry-cost measurement failed on before revision |
+| Peak heap while loading | not measured | not measured | Stand-in samples on display writes only; import/construction peak before first draw not captured |
+| Shared-code RAM | 20704 B (manager checkpoint) | 20368 B (manager checkpoint) | -336 B; boot infrastructure cost |
+| Opening time (median) | 74-78 ms (switch-only) | 75-83 ms (includes module load) | Before is not like-for-like load latency |
+| Internal flash free | 4.9 KB | 3.4 KB | Default PineTime build; 1.5 KB used by on-demand infrastructure |
+| Free heap stability | 0 B spread over 20 rounds | 0 B spread over 20 rounds | Both level off; after rounds settle at 15696 B |
+| Largest free block stability | 509 B steady at round ends | 631 B steady at round ends | No fragmentation; both level off |
 
 Remaining references after 20 rounds: the launcher ring holds the
 OnDemandEntry instances for About and Flashlight, the loaded instances for
-Settings, Software and Stopwatch, and the watch face. No app modules remain
-in ``sys.modules``. The manager holds the current face. All references are
-expected and retained.
+Settings, Software and Calculator, and the watch face is in the manager state.
+The post-run ring is ``[OnDemandEntry, CalculatorApp, SettingsApp,
+SoftwareApp, OnDemandEntry]``. No app modules remain in ``sys.modules``.
+The manager holds the current face. All references are expected and retained.
 
 Each row is *retained* bytes, not peak: free bytes before the load minus free
 bytes after it settles, so transient allocations are not counted. The stage
