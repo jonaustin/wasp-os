@@ -171,7 +171,8 @@ def test_only_the_page_on_screen_has_checkboxes(flash, live, count):
             assert live() == len(page)
         app.background()
         assert live() == 0
-        assert app.db is app.widgets is app.si is app.page is None
+        assert app.db is app.ticks is app.widgets is app.si is app.page \
+            is None
     assert live.most == min(5, count)
 
 
@@ -212,7 +213,8 @@ def test_a_tap_below_a_short_page_does_nothing(flash):
     for row in range(1, 6):
         touch_row(app, row)
     assert not ring()
-    assert not any(state for _, _, state in app.db)
+    swipe(app, wasp.EventType.UP)
+    assert not any(state for _, state in shown(app))
 
 
 def test_an_empty_list_is_harmless(flash):

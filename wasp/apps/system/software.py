@@ -56,20 +56,20 @@ class SoftwareApp():
         # Alphabetical, five to a page. Only the page on screen has
         # checkboxes: see _bind_page()
         apps.sort(key=lambda app: app[1].lower())
-        db = []
-        for module, label in apps:
-            # Get the initial state for the checkboxes
-            state = False
-            stripped = label.replace(' ', '')
+
+        # Get the initial state for the checkboxes, one byte for each app
+        ticks = bytearray(len(apps))
+        for i, (_, label) in enumerate(apps):
+            label = label.replace(' ', '')
             for app in wasp.system.launcher_ring:
-                if type(app).__name__.startswith(stripped):
-                    state = True
+                if type(app).__name__.startswith(label):
+                    ticks[i] = True
                     break
-            db.append([module, label, state])
 
         self.si = wasp.widgets.ScrollIndicator()
         self.page = 0
-        self.db = db
+        self.db = apps
+        self.ticks = ticks
         self._bind_page()
 
         self._draw()
@@ -81,19 +81,21 @@ class SoftwareApp():
         # Let go of the old page first, so that both are never held at once
         self.widgets = None
         widgets = []
-        for _, label, state in self.get_page():
-            checkbox = wasp.widgets.Checkbox(0, len(widgets) * 40, label)
-            checkbox.state = state
+        for _, label in self.get_page():
+            row = len(widgets)
+            checkbox = wasp.widgets.Checkbox(0, row * 40, label)
+            checkbox.state = bool(self.ticks[self.page * 5 + row])
             widgets.append(checkbox)
         self.widgets = widgets
 
     def background(self):
         wasp.system.save_settings(apps=[
             '{}.{}App'.format(module, label.replace(' ', ''))
-            for module, label, state in self.db if state])
+            for (module, label), tick in zip(self.db, self.ticks) if tick])
         self.si = None
         self.page = None
         self.db = None
+        self.ticks = None
         self.widgets = None
 
     def get_page(self):
@@ -120,9 +122,9 @@ class SoftwareApp():
 
     def touch(self, event):
         """Notify the application of a touchscreen touch event."""
-        for entry, checkbox in zip(self.get_page(), self.widgets):
+        for row, (module, label) in enumerate(self.get_page()):
+            checkbox = self.widgets[row]
             if checkbox.touch(event):
-                module, label, _ = entry
                 label = label.replace(' ', '')
                 if checkbox.state:
                     gc.collect()
@@ -139,7 +141,7 @@ class SoftwareApp():
                         if type(app).__name__.startswith(label):
                             wasp.system.launcher_ring.remove(app)
                             break
-                entry[2] = checkbox.state
+                self.ticks[self.page * 5 + row] = checkbox.state
                 break
 
     def _draw(self):
