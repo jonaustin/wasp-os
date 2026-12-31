@@ -6,6 +6,7 @@ appregistry, through the same exec harness the raw REPL gives: the
 snippets are real code, compiled and run one exec at a time.
 """
 
+import ast
 import asyncio
 import contextlib
 import gc
@@ -63,6 +64,19 @@ class MemoryClockApp:
 
     def __init__(self):
         raise MemoryError('memory allocation failed, allocating 4096 bytes')
+
+
+class ClosedEntry:
+    """A launcher ring entry for an app that is not loaded.
+
+    A stand-in for an on-demand entry: a small object that names its
+    class, rather than an instance of it.
+    """
+
+    def __init__(self, name, icon, cls):
+        self.NAME = name
+        self.ICON = icon
+        self.CLASS = cls
 
 
 ADDRESS = 'DD:ED:1A:F1:F1:7A'
@@ -568,6 +582,50 @@ def test_off_and_on(watch, tmp_path, capsys):
     assert watch.run('app', 'on', 'snake') == 0
     assert len([a for a in watch.system.launcher_ring
                 if type(a).__name__ == 'SnakeApp']) == 1
+
+
+def push_snake(watch, tmp_path):
+    src = tmp_path / 'snake.py'
+    src.write_bytes(b"class SnakeApp:\n    NAME = 'Snake'\n")
+    assert watch.run('app', 'push', str(src), '--mpy-cross',
+                     fake_mpy_cross(tmp_path)) == 0
+
+
+def close_snake(watch):
+    """The loaded snake, in the ring as an entry that is not loaded."""
+    entry = ClosedEntry('Snake', 0, 'SnakeApp')
+    watch.system.launcher_ring = [entry]
+    return entry
+
+
+def test_list_shows_an_app_that_is_not_loaded_as_on(watch, tmp_path, capsys):
+    push_snake(watch, tmp_path)
+    close_snake(watch)
+    assert watch.run('app', 'list') == 0
+    assert 'snake           app    uploaded    on\n' \
+        in capsys.readouterr().out
+
+
+def test_off_turns_off_an_app_that_is_not_loaded(watch, tmp_path):
+    push_snake(watch, tmp_path)
+    entry = close_snake(watch)
+    assert watch.run('app', 'off', 'snake') == 0
+    assert entry not in watch.system.launcher_ring
+    assert watch.system.get_setting('apps') == []
+
+
+def test_on_replaces_an_entry_that_is_not_loaded(watch, tmp_path):
+    push_snake(watch, tmp_path)
+    entry = close_snake(watch)
+    assert watch.run('app', 'on', 'snake') == 0
+    ring = watch.system.launcher_ring
+    # The entry is gone, and the app is loaded once rather than twice
+    assert entry not in ring
+    assert len(ring) == 1 and type(ring[0]).__name__ == 'SnakeApp'
+    assert watch.system.get_setting('apps') == ['apps.snake.SnakeApp']
+    # The ring the watch reports names the app, once
+    reported = ast.literal_eval(asyncio.run(watch.repl.exec(apps.STATE)))[0]
+    assert reported == ['SnakeApp']
 
 
 def test_off_frees_the_loaded_app(watch, tmp_path):
