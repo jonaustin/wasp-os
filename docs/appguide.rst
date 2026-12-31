@@ -129,6 +129,48 @@ resumes.
     since it is often a better user experience for the watch to return to the
     default application when they complete an interaction.
 
+Opting in to on-demand loading
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An application that is only useful while it is open can opt in to
+on-demand loading, so that while it is closed the launcher holds only its
+name and icon and none of its module and objects stay in memory. It takes
+one line on the application class::
+
+    class HelloApp():
+        ON_DEMAND = True
+        NAME = 'Hello'
+        ICON = icons.hello
+
+        def foreground(self):
+            # Set up all state here, then draw
+            ...
+
+        def background(self):
+            # Optional: called exactly once when the application closes
+            ...
+
+The build reads the class with a parser and never imports the module, so
+:py:attr:`~.TemplateApp.NAME` must be a plain string constant and
+:py:attr:`~.TemplateApp.ICON` an ``icons.<name>`` reference to a shared
+icon in ``wasp/icons.py``; anything else stops the build with a one-line
+error. The application is still selected as usual in ``wasp.toml``.
+
+What runs when: the module is not imported until the launcher entry is
+opened; opening imports and constructs the application and calls
+:py:meth:`~.TemplateApp.foreground`; closing calls
+:py:meth:`~.TemplateApp.background` once and releases the instance, the
+class and the module, so the next open starts from a fresh instance.
+Everything the application needs must therefore be set up in
+:py:meth:`~.TemplateApp.foreground`, not in ``__init__`` or at module
+scope, and since there is no state saving yet, only applications with no
+state worth keeping should opt in for now.
+
+Applications that must act while closed, or are always a swipe away,
+stay loaded and must not opt in: Alarm, Timer, Pomodoro, Stopwatch, Heart,
+the step counter, watch faces and quick-ring applications. The build
+rejects an opted-in quick-ring application or watch face.
+
 API primer
 ----------
 

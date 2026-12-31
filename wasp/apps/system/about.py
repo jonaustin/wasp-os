@@ -53,6 +53,7 @@ def _hang(hang):
 
 class AboutApp():
     """Show the version of wasp-os and some facts about the watch."""
+    ON_DEMAND = True
     NAME = 'About'
     ICON = icons.about
 

@@ -144,9 +144,11 @@ it in front and shows no failure message, and the failed entry stays in the
 launcher ring for a retry. The display is unmuted on every path. An
 application is still released when its `background()` fails;
 `KeyboardInterrupt` and the watchdog's `Hang` are never
-swallowed and recovery does not feed the watchdog. No shipped application
-opts in and no normal build creates entries, so existing applications, watch
-faces, the quick ring, direct instances and custom `main.py` behave as before.
+swallowed and recovery does not feed the watchdog. The About application
+opts in and the default build creates one entry for it; Flashlight also
+carries the opt-in, but the checked-in `wasp.toml` does not enable it.
+Everything else -- existing applications, watch faces, the quick ring,
+direct instances and custom `main.py` -- behaves as before.
 
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application
