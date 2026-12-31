@@ -102,7 +102,8 @@ def _gen_fixture_for_revision(revision):
     """Generate the fixture for the given revision.
 
     For the current revision, use bench.gen_fixture(). For an older revision,
-    we need to check out that revision first, generate, then restore.
+    we need to check out that revision first, overlay the probe files,
+    generate, then restore.
     """
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
@@ -125,6 +126,34 @@ def _gen_fixture_for_revision(revision):
             original_ref = current_rev
         print('Checking out revision %s...' % revision, file=sys.stderr)
         subprocess.run(['git', 'checkout', revision], cwd=REPO, check=True)
+
+        # Overlay the probe files onto the checked-out revision
+        # (the old revision doesn't have them)
+        probe_files = [
+            'tools/heapbench/target/probe_on_demand.py',
+            'tools/heapbench/fixture_wasp_toml_with_flashlight.toml',
+        ]
+        for pf in probe_files:
+            src = os.path.join(HERE, os.path.relpath(pf, HERE))
+            dst = os.path.join(REPO, pf)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy(src, dst)
+            print('overlaid %s' % pf, file=sys.stderr)
+
+        # Overlay the build_target.sh edit (add probe to TARGET_MODULES)
+        build_target = os.path.join(REPO, 'tools', 'heapbench',
+                                    'build_target.sh')
+        with open(build_target) as fh:
+            content = fh.read()
+        if 'probe_on_demand.py' not in content:
+            # Add probe_on_demand.py to TARGET_MODULES
+            content = content.replace(
+                "'workload.py'",
+                "'workload.py', 'probe_on_demand.py'")
+            with open(build_target, 'w') as fh:
+                fh.write(content)
+            print('overlaid build_target.sh (added probe to TARGET_MODULES)',
+                  file=sys.stderr)
 
     try:
         # Now generate the fixture using bench.py's gen_fixture
