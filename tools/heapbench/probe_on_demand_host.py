@@ -109,6 +109,16 @@ def _gen_fixture_for_revision(revision):
     Returns (user_apps, original_ref) where original_ref is None if no
     checkout was needed, or the ref to restore.
     """
+    # Save the probe file contents BEFORE checking out (they won't exist
+    # on old revisions)
+    probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
+    variant_toml_src = os.path.join(
+        HERE, 'fixture_wasp_toml_with_flashlight.toml')
+    with open(probe_src, 'rb') as fh:
+        probe_content = fh.read()
+    with open(variant_toml_src, 'rb') as fh:
+        variant_toml_content = fh.read()
+
     # Check if we need to checkout a different revision
     current_rev = subprocess.run(
         ['git', 'rev-parse', 'HEAD'], cwd=REPO,
@@ -133,14 +143,6 @@ def _gen_fixture_for_revision(revision):
 
         # Overlay the probe files onto the checked-out revision
         # (the old revision doesn't have them)
-        probe_src = os.path.join(HERE, 'target', 'probe_on_demand.py')
-        variant_toml_src = os.path.join(
-            HERE, 'fixture_wasp_toml_with_flashlight.toml')
-        with open(probe_src, 'rb') as fh:
-            probe_content = fh.read()
-        with open(variant_toml_src, 'rb') as fh:
-            variant_toml_content = fh.read()
-
         probe_dst = os.path.join(REPO, 'tools', 'heapbench', 'target',
                                  'probe_on_demand.py')
         os.makedirs(os.path.dirname(probe_dst), exist_ok=True)
