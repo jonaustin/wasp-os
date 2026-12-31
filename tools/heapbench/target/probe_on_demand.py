@@ -242,6 +242,8 @@ def main():
             resident_app_cost = free_before - free_after_register
             # Clean up: unregister by class (before-revision signature)
             system.unregister(CalculatorApp)
+            # Drop the local binding so the class/module can be freed
+            del CalculatorApp
             gc.collect()
             free_after_unregister = gc.mem_free()
             tracer.checkpoint(
