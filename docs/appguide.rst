@@ -85,6 +85,9 @@ maintain its user visible state whilst deactivated. To conserve
 memory wasp-os does not permit two applications to run simultaneously but
 because each application remembers its state when it is not running then it
 will appear to the user as though all applications are running all the time.
+The exception is an application that has opted in to on-demand loading: it is
+released when it closes and starts afresh each time it is opened, so it keeps
+no state between opens (see "Opting in to on-demand loading" below).
 
 For example, a stopwatch application should record the time that it was started
 and remember that start time, regardless of whether it is running or not so
@@ -137,10 +140,12 @@ on-demand loading, so that while it is closed the launcher holds only its
 name and icon and none of its module and objects stay in memory. It takes
 one line on the application class::
 
+    import icons
+
     class HelloApp():
         ON_DEMAND = True
         NAME = 'Hello'
-        ICON = icons.hello
+        ICON = icons.app
 
         def foreground(self):
             # Set up all state here, then draw

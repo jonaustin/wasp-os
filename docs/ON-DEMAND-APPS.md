@@ -10,8 +10,9 @@ that work lands, "after" below describes the goal, not how the watch behaves.
 
 ## The problem
 
-The PineTime gives Python about 42 KB of RAM. Today every enabled application is
-loaded when the watch starts and stays loaded, whether or not it is ever opened.
+The PineTime gives Python about 42 KB of RAM. Every enabled application that
+has not opted in to on-demand loading is loaded when the watch starts and
+stays loaded, whether or not it is ever opened.
 So each application you enable leaves less room for all the others, and the
 usual fixes are switching applications off or restarting.
 
