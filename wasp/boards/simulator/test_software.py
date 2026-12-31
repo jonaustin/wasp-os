@@ -281,9 +281,13 @@ def test_unticking_an_app_that_is_not_loaded_turns_it_off(flash):
 def bravo(monkeypatch):
     """An importable apps.user.bravo, built in and off by default."""
     module = types.ModuleType('apps.user.bravo')
+    module.constructed = []
 
     class BravoApp():
         NAME = 'Bravo'
+
+        def __init__(self):
+            module.constructed.append(1)
 
     module.BravoApp = BravoApp
     # Set in sys.modules only: register() releases what it imported from
@@ -350,3 +354,59 @@ def test_exit_saves_what_a_reboot_restores(flash, monkeypatch):
     assert [label for label, state in shown(app) if state] == ['Bravo']
     swipe(app, wasp.EventType.UP)
     assert shown(app) == [('Foxtrot', True)]
+
+
+BRAVO_ON_DEMAND = (('apps.user.bravo.BravoApp', 'BravoApp', 'Bravo',
+                    'icons.clock'),)
+
+
+def _bravo_members():
+    return [a for a in wasp.system.launcher_ring
+            if ring_class(a) == 'BravoApp']
+
+
+def test_ticking_an_on_demand_app_adds_an_entry(flash, bravo, monkeypatch):
+    """Enabling with the Software app costs an entry, not the app."""
+    monkeypatch.setattr(appregistry, 'on_demand_list', BRAVO_ON_DEMAND)
+    app = opened()
+
+    assert tap(app, 'apps.user.bravo').state
+    members = _bravo_members()
+    assert len(members) == 1
+    entry = members[0]
+    assert type(entry).__name__ == 'OnDemandEntry'
+    assert entry.MODULE == 'apps.user.bravo.BravoApp'
+    assert entry.NAME == 'Bravo'
+    assert entry.ICON is icons.clock
+    assert bravo.constructed == []
+    assert shown(app) == [('Bravo', True)]
+
+    # Unticking removes the entry and saves without it
+    assert not tap(app, 'apps.user.bravo').state
+    assert _bravo_members() == []
+    app.background()
+    assert json.loads((flash / 'settings.json').read_text())['apps'] == []
+
+    # Ticked again, it is saved as enabled, so a restart restores the entry
+    again = opened()
+    assert tap(again, 'apps.user.bravo').state
+    again.background()
+    assert json.loads((flash / 'settings.json').read_text())['apps'] == \
+        ['apps.user.bravo.BravoApp']
+
+
+def test_an_on_demand_tick_survives_page_changes(flash, bravo, monkeypatch):
+    monkeypatch.setattr(appregistry, 'on_demand_list', BRAVO_ON_DEMAND)
+    for name in ('alpha', 'charlie', 'delta', 'echo', 'foxtrot'):
+        upload(flash, name)
+    app = opened()
+    assert tap(app, 'apps.user.bravo').state
+    tap(app, 'apps.foxtrot')
+    assert shown(app) == [('Foxtrot', True)]
+
+    # Away and back: still ticked, and the ring keeps one entry
+    swipe(app, wasp.EventType.UP)
+    assert [label for label, state in shown(app) if state] == ['Bravo']
+    assert len(_bravo_members()) == 1
+    assert type(_bravo_members()[0]).__name__ == 'OnDemandEntry'
+    assert bravo.constructed == []

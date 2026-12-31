@@ -216,3 +216,45 @@ def test_default_config_keeps_existing_lists_and_empty_on_demand():
         config = tomllib.load(config_file)
     text = configure_wasp_apps.registry(config, base=REPO)
     assert text == _HEADER + DEFAULT_REGISTRY
+
+
+OPTIN = """\
+import icons  # would fail if this module were executed
+raise RuntimeError('must not run')
+
+class AboutApp(object):
+    NAME = 'Optin'
+    ICON = icons.app
+    ON_DEMAND = True
+"""
+
+
+def _setup_system(tmp_path, source=OPTIN):
+    _setup(tmp_path)
+    # about.py is in the generator's fixed list of system apps
+    _write(tmp_path, 'wasp/apps/system/about.py', source)
+
+
+def test_opted_in_system_app_yields_entry_without_being_run(tmp_path):
+    # A system app registered by name in register_defaults(), not from
+    # wasp.toml: its source is scanned from the fixed list anyway.
+    _setup_system(tmp_path)
+    text = configure_wasp_apps.registry(_config(), base=tmp_path)
+    assert ('apps.system.about.AboutApp', 'AboutApp', 'Optin',
+            'icons.app') in _on_demand(text)
+
+
+def test_system_app_that_has_not_opted_in_yields_nothing(tmp_path):
+    _setup_system(tmp_path, CLOCK)
+    text = configure_wasp_apps.registry(_config(), base=tmp_path)
+    entries = _on_demand(text)
+    assert not [e for e in entries if e[0].startswith('apps.system.')]
+
+
+def test_system_app_name_violation_stops_the_build(tmp_path):
+    _setup_system(tmp_path, """\
+class AboutApp(object):
+    ON_DEMAND = True
+""")
+    with pytest.raises(SystemExit):
+        configure_wasp_apps.registry(_config(), base=tmp_path)

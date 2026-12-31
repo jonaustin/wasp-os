@@ -76,7 +76,8 @@ def _measure(system, app, cls):
         return start, None, None, None, type(exc).__name__, None, None
     registered = _free()
     for inst in system.launcher_ring:
-        if type(inst).__name__ == cls:
+        if (getattr(inst, 'CLASS', None)
+                or type(inst).__name__) == cls:
             break
     else:
         return start, registered, None, None, 'NotInRing', None, None
