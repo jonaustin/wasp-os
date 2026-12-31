@@ -4,9 +4,10 @@
 Opens, pages through and leaves the Software app three times. The logic lives
 in the frozen ``software_lib`` module, to keep it off the heap it measures.
 Not part of ``bench.py``: copy it to the fixture flash root and run it with
-the 32-bit unix port, giving the number of built-in apps to list::
+the 32-bit unix port, giving the number of built-in apps to list. With an entry
+number as well it ticks that app instead, to see if there is room to load it::
 
-    micropython -X heapsize=<n> trace_software.py [24]
+    micropython -X heapsize=<n> trace_software.py [24 [<entry>]]
 """
 
 import sys

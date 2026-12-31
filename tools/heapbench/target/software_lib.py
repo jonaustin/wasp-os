@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Heap trace of the Software app over a long list (see trace_software.py).
 
-Frozen, so that its own bytecode is not on the heap it measures. No app is
-enabled or disabled, so no import happens between the checkpoints.
+Frozen, so that its own bytecode is not on the heap it measures. Without an
+entry to tick, no app is enabled or disabled, so no import happens between the
+checkpoints.
 """
 
 import sys
@@ -38,6 +39,21 @@ CATALOGUE = (
 )
 
 
+def tick(tracer, wasp, system, app, n):
+    """Open Software, tick (or untick) entry ``n`` and tell what became of it."""
+    system.switch(app)
+    if n >= len(app.db):
+        tracer.note('no such entry', entries=len(app.db))
+        return
+    for _ in range(n // 5):
+        app.swipe((wasp.EventType.UP, 120, 120))
+    before = len(system.launcher_ring)
+    app.touch((wasp.EventType.TOUCH, 120, n % 5 * 40 + 20))
+    change = len(system.launcher_ring) - before
+    tracer.checkpoint('software:tick', status='ok' if change else 'failed',
+                      module=app.db[n][0], change=change)
+
+
 def main():
     common.setup_path()
     common.parse_flags()
@@ -53,6 +69,10 @@ def main():
     else:
         raise RuntimeError('Software is not in the launcher ring')
     up = (wasp.EventType.UP, 120, 120)
+
+    if len(sys.argv) > 2:
+        tick(tracer, wasp, system, app, int(sys.argv[2]))
+        return
 
     tracer.checkpoint('software:before')
     for n in range(1, 4):

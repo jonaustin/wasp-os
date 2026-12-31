@@ -49,6 +49,9 @@ class SoftwareApp():
                     if load:
                         apps.append(('apps.' + name,
                                      self._snake_case_to_pascal_case(name)))
+                        # Left until later, the garbage would scatter the names
+                        # over the heap, with no room between for an app
+                        gc.collect()
         except OSError:
             # apps does not exist...
             pass
