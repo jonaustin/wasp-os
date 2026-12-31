@@ -22,8 +22,9 @@ import types
 import pytest
 
 import icons
+import appregistry
 import wasp
-from test_lifecycle import launch_via_launcher, start_watch
+from test_lifecycle import launch_via_launcher, reboot, start_watch
 
 
 class FixtureHang(Exception):
@@ -770,3 +771,145 @@ def test_resident_and_direct_instances_are_not_released(boot, events):
     assert system.app is direct
     assert events.log.count('construct:resident') == 0
     assert not any(a is direct for a in system.launcher_ring)
+
+
+# --- Enabling and restoring without loading ---------------------------------
+
+OD_ALPHA = ('od_plugin.alpha.AlphaApp', 'AlphaApp', 'Alpha', 'icons.app')
+OD_BETA = ('od_plugin.beta.BetaApp', 'BetaApp', 'Beta', 'icons.app')
+
+
+@pytest.fixture
+def od_registry(monkeypatch):
+    """A registry listing the alpha and beta fixtures as on-demand."""
+    monkeypatch.setattr(appregistry, 'on_demand_list', (OD_ALPHA, OD_BETA))
+
+
+def _od_entries(system):
+    return [a for a in system.launcher_ring
+            if type(a).__name__ == 'OnDemandEntry']
+
+
+def test_register_listed_app_adds_entry_without_loading(boot, events,
+                                                        od_registry):
+    system = boot
+
+    system.register('od_plugin.alpha.AlphaApp')
+
+    assert 'od_plugin.alpha' not in sys.modules
+    assert not [e for e in events.log
+                if e.startswith(('import:', 'construct:'))]
+    entries = _od_entries(system)
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry.MODULE == 'od_plugin.alpha.AlphaApp'
+    assert entry.CLASS == 'AlphaApp'
+    assert entry.NAME == 'Alpha'
+    # The registry holds the icon as a string; the entry holds the object
+    # the launcher blits, resolved from the frozen icons module.
+    assert entry.ICON is icons.app
+
+
+def test_register_listed_app_keeps_one_ring_member(boot, events,
+                                                   od_registry):
+    system = boot
+
+    system.register('od_plugin.alpha.AlphaApp')
+    system.register('od_plugin.alpha.AlphaApp')
+    assert len(_od_entries(system)) == 1
+
+    # A loaded instance of the same class suppresses the entry too
+    system.register('od_plugin.beta.BetaApp', quick_ring=True)
+    beta = system.quick_ring[-1]
+    assert type(beta).__name__ == 'BetaApp'
+    system.launcher_ring.append(beta)
+    system.register('od_plugin.beta.BetaApp')
+    betas = [a for a in system.launcher_ring
+             if (getattr(a, 'CLASS', None)
+                 or type(a).__name__) == 'BetaApp']
+    assert betas == [beta]
+    assert not [a for a in _od_entries(system) if a.CLASS == 'BetaApp']
+
+
+def test_register_listed_app_sorted_by_name(boot, od_registry):
+    system = boot
+    system.register('od_plugin.beta.BetaApp')
+    system.register('od_plugin.alpha.AlphaApp')
+    assert [a.NAME for a in _od_entries(system)] == ['Alpha', 'Beta']
+
+
+def test_quick_ring_and_watch_face_still_load(boot, events, od_registry):
+    system = boot
+
+    system.register('od_plugin.alpha.AlphaApp', quick_ring=True)
+    assert type(system.quick_ring[-1]).__name__ == 'AlphaApp'
+    assert 'import:alpha' in events.log
+    assert not _od_entries(system)
+
+    events.log[:] = []
+    system.register('od_plugin.beta.BetaApp', watch_face=True)
+    assert type(system.quick_ring[0]).__name__ == 'BetaApp'
+    assert 'import:beta' in events.log
+    assert not _od_entries(system)
+
+
+def test_unlisted_app_loads_as_before(boot, events, monkeypatch):
+    system = boot
+    # An opted-in source outside the registry list is still loaded
+    monkeypatch.setattr(appregistry, 'on_demand_list', (OD_BETA,))
+
+    system.register('od_plugin.alpha.AlphaApp')
+    assert [a for a in system.launcher_ring
+            if type(a).__name__ == 'AlphaApp']
+    assert 'import:alpha' in events.log
+    assert not _od_entries(system)
+
+
+def test_startup_registers_listed_app_without_loading(tmp_path, monkeypatch,
+                                                      events, plugin_pkg):
+    monkeypatch.setattr(appregistry, 'on_demand_list', (OD_ALPHA, OD_BETA))
+    autoload = (('od_plugin.alpha.AlphaApp', False, False, True),)
+
+    with start_watch(monkeypatch, tmp_path,
+                     autoload_list=autoload) as system:
+        assert 'od_plugin.alpha' not in sys.modules
+        assert not [e for e in events.log
+                    if e.startswith(('import:', 'construct:'))]
+        entries = _od_entries(system)
+        assert len(entries) == 1
+        assert entries[0].NAME == 'Alpha'
+        assert entries[0].CLASS == 'AlphaApp'
+
+
+def test_restore_registers_listed_app_without_loading(tmp_path, monkeypatch,
+                                                      events, plugin_pkg):
+    monkeypatch.setattr(appregistry, 'on_demand_list', (OD_ALPHA, OD_BETA))
+
+    with start_watch(monkeypatch, tmp_path, settings={
+            'apps': ['od_plugin.alpha.AlphaApp']}) as system:
+        assert 'od_plugin.alpha' not in sys.modules
+        assert not [e for e in events.log
+                    if e.startswith(('import:', 'construct:'))]
+        entries = _od_entries(system)
+        assert len(entries) == 1
+        assert entries[0].NAME == 'Alpha'
+        assert entries[0].CLASS == 'AlphaApp'
+
+        # A restart restores the entry again, still without loading
+        rebooted = reboot()
+        assert 'od_plugin.alpha' not in sys.modules
+        entries = _od_entries(rebooted)
+        assert len(entries) == 1
+        assert entries[0].NAME == 'Alpha'
+        assert not [e for e in events.log
+                    if e.startswith(('import:', 'construct:'))]
+
+
+def test_unregister_removes_entry(boot, od_registry):
+    system = boot
+    system.register('od_plugin.alpha.AlphaApp')
+    assert len(_od_entries(system)) == 1
+
+    module = importlib.import_module('od_plugin.alpha')
+    system.unregister(module.AlphaApp)
+    assert not _od_entries(system)

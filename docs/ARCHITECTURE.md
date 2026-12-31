@@ -105,11 +105,21 @@ stays as long as that application does: such imports are not evicted, so
 itself is registered. Uploaded applications import as top-level modules and
 have no parent package to release.
 
+A path listed in `appregistry.on_demand_list`, unless requested as a
+quick-ring application or watch face, does not take this path at all:
+`register()` puts an `OnDemandEntry` in the launcher ring without importing
+anything. The ring holds one member per application: an entry already there,
+or a loaded instance of the same class, suppresses a second one.
+
 An application opts in to on-demand loading with the class attribute
 `ON_DEMAND = True`. A build that enables one puts a small `OnDemandEntry` in
 the launcher ring instead of a live instance; the entry holds the
 application's NAME, ICON, CLASS name and module path, and creating it does not
-import the module. Opening the entry calls `Manager.switch()`: the old
+import the module. Every way of enabling an application takes the same path --
+startup autoload, settings restored at boot, the Software app and
+`wasptool app on` all register through `Manager.register()` -- so each costs
+only the entry; `unregister()` removes an entry (or an instance) by class
+name. Opening the entry calls `Manager.switch()`: the old
 application is backgrounded, the manager's old references are dropped, the
 heap is collected, the new module is imported and constructed using the same
 release as `register()`, and the instance is foregrounded. While the
@@ -151,6 +161,16 @@ the objects it constructs. An uploaded ``.mpy``'s bytecode is copied onto the
 heap (``m_new``, ``micropython/py/persistentcode.c``), so each uploaded row
 exceeds its frozen row by most of the ``.mpy`` size; the watch, having no
 read-only-mapped flash, always takes that path.
+
+A closed on-demand application costs only its entry. Measured the same way on
+the same 32-bit emulator target -- deterministic across fresh-process runs,
+with the script's own control row at 0 B -- an idle `OnDemandEntry` retains
+48 B, against 496 B for the same application fully loaded (an uploaded row of
+the kind in the table; a frozen application totals 464 B across its first
+open: the 48 B entry plus 416 B at `switch()`). The entry's NAME, CLASS and
+module strings and its icon are frozen constants, like the bytecode, so
+enabling, restoring and restarting an on-demand application imports nothing
+and retains only the entry. Emulator figures, like the table's.
 
 Each row is *retained* bytes, not peak: free bytes before the load minus free
 bytes after it settles, so transient allocations are not counted. The stage

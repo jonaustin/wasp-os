@@ -569,6 +569,80 @@ def switch_builtins():
     }
 
 
+@record('on_demand_builtin')
+def on_demand_builtin():
+    """A built-in listed on demand: list, on, off, list, restart, no load."""
+    import appregistry
+    reset()
+    old_software = appregistry.software_list
+    old_ondemand = appregistry.on_demand_list
+    constructed = []
+    try:
+        class BravoApp():
+            ON_DEMAND = True
+            NAME = 'Bravo'
+
+            def __init__(self):
+                constructed.append(1)
+        mod = types.ModuleType('apps.user.bravo')
+        mod.BravoApp = BravoApp
+        # Set in sys.modules only: register() releases what it imports
+        # from the parent package, so there is no attribute to put back
+        sys.modules['apps.user.bravo'] = mod
+        appregistry.software_list = old_software + (
+            ('apps.user.bravo', 'Bravo'),)
+        appregistry.on_demand_list = old_ondemand + (
+            ('apps.user.bravo.BravoApp', 'BravoApp', 'Bravo',
+             'icons.app'),)
+
+        def bravo_members(system=None):
+            return [a for a in (system or wasp.system).launcher_ring
+                    if (getattr(a, 'CLASS', None)
+                        or type(a).__name__) == 'BravoApp']
+
+        rows, _ = run(apps.app_list(repl))
+        off_row = [tuple(r[1:]) for r in rows if r[0] == 'bravo']
+
+        run(apps.enable_app(repl, run(apps.catalog(repl)), 'bravo'))
+        members = bravo_members()
+        on_ring = (len(members) == 1
+                   and type(members[0]).__name__ == 'OnDemandEntry')
+        on_entries = [e for e in (settings().get('apps') or [])
+                      if e.endswith('BravoApp')]
+        rows, _ = run(apps.app_list(repl))
+        on_row = [tuple(r[1:]) for r in rows if r[0] == 'bravo']
+
+        run(apps.disable_app(repl, run(apps.catalog(repl)), 'bravo'))
+        off_again = len(bravo_members())
+        off_entries = [e for e in (settings().get('apps') or [])
+                       if e.endswith('BravoApp')]
+
+        # On again, then a restart: the entry comes back, still unloaded
+        run(apps.enable_app(repl, run(apps.catalog(repl)), 'bravo'))
+        restarted = wasp.Manager()
+        wasp.system = restarted
+        restarted.register_defaults()
+        restarted._load_settings()
+        members = bravo_members(restarted)
+        return {
+            'off_row': [list(r) for r in off_row],
+            'on_ring': on_ring,
+            'on_entries': on_entries,
+            'on_row': [list(r) for r in on_row],
+            'off_again': off_again,
+            'off_entries': off_entries,
+            'restart_members': len(members),
+            'restart_type': (type(members[0]).__name__
+                             if members else None),
+            'constructed': list(constructed),
+            'restart_apps_setting': restarted._settings.get('apps'),
+        }
+    finally:
+        appregistry.software_list = old_software
+        appregistry.on_demand_list = old_ondemand
+        sys.modules.pop('apps.user.bravo', None)
+
+
 print('@@WAZ_JSON_BEGIN@@')
 print(json.dumps(results))
 print('@@WAZ_JSON_END@@')
@@ -795,3 +869,23 @@ def test_switch_moves_the_uploads_to_the_builtin_copies(sim):
     assert not r['calculator_file'] and not r['chrono_file']
     assert r['restarted'] == [False]
     assert r['prompt_width'] <= 80 and r['report_width'] <= 80
+
+
+def test_on_demand_builtin_never_loads(sim):
+    r = scenario(sim, 'on_demand_builtin')
+    # Listed off before, on after, off again after "wasptool app off"
+    assert r['off_row'] == [['app', 'built in', 'off']]
+    assert r['on_row'] == [['app', 'built in', 'on']]
+    # Enabling left exactly one ring member: an entry, never the app
+    assert r['on_ring']
+    assert r['on_entries'] == ['apps.user.bravo.BravoApp']
+    # Disabling removed the entry and the saved setting
+    assert r['off_again'] == 0
+    assert r['off_entries'] == []
+    # A restart restores the entry, exactly once, still without loading:
+    # BravoApp was never constructed at any point in the scenario
+    assert r['restart_members'] == 1
+    assert r['restart_type'] == 'OnDemandEntry'
+    assert r['restart_apps_setting'] is not None
+    assert 'apps.user.bravo.BravoApp' in r['restart_apps_setting']
+    assert r['constructed'] == []
