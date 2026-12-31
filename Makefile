@@ -112,8 +112,11 @@ micropython: check-submodules build-$(BOARD_SAFE) wasp/boards/manifest_user_apps
 # The apps and watch faces wasp.toml selects. They are copied into
 # wasp/apps/user to be frozen, so an edited one must be copied again.
 USER_APP_SOURCES = $(shell sed -n "s/^file *= *['\"]\([^'\"]*\)['\"].*/\1/p" wasp.toml)
+# The system apps the on-demand scan also reads (a fixed list in
+# tools/configure_wasp_apps.py); step_counter.py is quick ring only.
+SYSTEM_APP_SOURCES = wasp/apps/system/about.py wasp/apps/system/settings.py wasp/apps/system/software.py
 
-wasp/boards/manifest_user_apps.py: wasp.toml $(USER_APP_SOURCES)
+wasp/boards/manifest_user_apps.py: wasp.toml $(USER_APP_SOURCES) $(SYSTEM_APP_SOURCES)
 	$(RM) -r \
 		wasp/apps/user \
 		wasp/boards/manifest_user_apps.py \

@@ -28,6 +28,7 @@ import time
 import watch
 import widgets
 import appregistry
+import icons
 
 from apps.system.launcher import LauncherApp
 from apps.system.pager import PagerApp, CrashApp, NotificationApp
@@ -302,9 +303,17 @@ class Manager():
         its parent package once the instance is built, so an application
         that is switched off later gives back its module as well as its
         instance.
+
+        A path listed in ``appregistry.on_demand_list``, unless requested
+        as a quick-ring application or watch face, goes into the ring as
+        an :py:class:`OnDemandEntry` instead of being imported: its
+        module and class are loaded only when the entry is opened.
         """
         if isinstance(app, str):
             try:
+                if not quick_ring and not watch_face:
+                    if self._register_on_demand(app):
+                        return
                 app = _load_app(app, release_on_error=no_except)
             except Exception as e:
                 # Usually a MemoryError: give back whatever the import
@@ -400,9 +409,41 @@ class Manager():
                             self.launcher_ring.remove(app)
                             break
 
+    def _register_on_demand(self, path):
+        """Add a ring entry for an on-demand application, if path is one.
+
+        Returns whether ``path`` names an application in
+        ``appregistry.on_demand_list``: true means the ring now holds the
+        application and no module needs importing. One ring member per
+        application: an entry or a loaded instance of the same class
+        already in the ring suppresses a second one. Anything else, which
+        includes every application that has not opted in and every upload,
+        returns false so the caller loads the application as before.
+        """
+        for module, cls, name, icon in appregistry.on_demand_list:
+            if module != path:
+                continue
+            for app in self.launcher_ring:
+                if (getattr(app, 'CLASS', None)
+                        or type(app).__name__) == cls:
+                    return True
+            # The registry holds the icon as a frozen string; the launcher
+            # blits the frozen object, so resolve it now.
+            self.launcher_ring.append(
+                OnDemandEntry(module, cls, name, getattr(icons, icon[6:])))
+            self.launcher_ring.sort(key=_key_app)
+            return True
+        return False
+
     def unregister(self, cls):
+        """Remove the application of this class from the launcher ring.
+
+        Matches a loaded instance of the class and an on-demand entry for
+        it: an entry holds only its class name in CLASS.
+        """
         for app in self.launcher_ring:
-            if isinstance(app, cls):
+            if (isinstance(app, cls)
+                    or getattr(app, 'CLASS', None) == cls.__name__):
                 self.launcher_ring.remove(app)
                 break
 

@@ -739,6 +739,32 @@ def test_loadcost_times_the_first_launch(monkeypatch):
                           'HeartApp')
     assert failed[4] == 'MemoryError' and failed[6] is None
 
+    class SystemEntry:
+        """A ring that holds an on-demand entry, not the app itself."""
+
+        def __init__(self):
+            self.launcher_ring = []
+
+        def register(self, spec):
+            entry = type('OnDemandEntry', (), {})()
+            entry.NAME = 'Heart'
+            entry.CLASS = 'HeartApp'
+            entry.MODULE = spec
+            self.launcher_ring.append(entry)
+
+        def switch(self, app):
+            now[0] += 2500
+
+    # The member is found by CLASS-or-type name, as every launcher-ring
+    # reader identifies it, so an entry is measured like an instance.
+    result = lib._measure(SystemEntry(), 'apps.user.heart.HeartApp',
+                          'HeartApp')
+    (free_before, free_after_register, free_after_launch, inst, exc_name,
+     launch_exc, launch_ms) = result
+    assert exc_name is None and launch_exc is None
+    assert type(inst).__name__ == 'OnDemandEntry'
+    assert launch_ms == 2
+
 
 class _FaceHost:
     """Just enough of the manager and tracer for face_switch()."""

@@ -16,6 +16,9 @@ and frozen into the firmware as flash, not heap.
 NAME must be a string constant and ICON must be an icons.<name>
 reference (absent means icons.app). Anything else, and any opted-in app
 that is quick_ring or a watch face, stops the build with a one-line error.
+The on-demand scan also covers the system apps register_defaults()
+registers by name — apps.system.about, .settings and .software — whose
+sources are not in wasp.toml and so are never scanned from it.
 """
 
 import ast
@@ -74,6 +77,34 @@ def _class_attr(node, name):
     return None
 
 
+def _validate_on_demand(path, node):
+    """The (NAME, icon) of an opted-in class, or stop the build.
+
+    NAME must be a string constant and ICON an icons.<name> reference
+    (absent means icons.app).
+    """
+    name_node = _class_attr(node, 'NAME')
+    if (isinstance(name_node, ast.Constant)
+            and isinstance(name_node.value, str)):
+        name = name_node.value
+    else:
+        raise SystemExit(
+            path + ': on-demand app ' + node.name + " must define NAME = "
+            "'<label>' (a string constant)")
+    icon = 'icons.app'
+    icon_node = _class_attr(node, 'ICON')
+    if icon_node is not None:
+        if (isinstance(icon_node, ast.Attribute)
+                and isinstance(icon_node.value, ast.Name)
+                and icon_node.value.id == 'icons'):
+            icon = 'icons.' + icon_node.attr
+        else:
+            raise SystemExit(
+                path + ': on-demand ICON must be an icons.<name> '
+                'reference; move the icon into wasp/icons.py')
+    return name, icon
+
+
 def _on_demand_entries(config, base):
     """One (module path, class name, NAME, icon) per opted-in app.
 
@@ -97,26 +128,24 @@ def _on_demand_entries(config, base):
                 path + ': an on-demand app cannot be on the quick ring; '
                 'remove quick_ring from wasp.toml or ON_DEMAND = True '
                 'from its class')
-        name_node = _class_attr(node, 'NAME')
-        if (isinstance(name_node, ast.Constant)
-                and isinstance(name_node.value, str)):
-            name = name_node.value
-        else:
-            raise SystemExit(
-                path + ': on-demand app ' + node.name + " must define NAME = "
-                "'<label>' (a string constant)")
-        icon = 'icons.app'
-        icon_node = _class_attr(node, 'ICON')
-        if icon_node is not None:
-            if (isinstance(icon_node, ast.Attribute)
-                    and isinstance(icon_node.value, ast.Name)
-                    and icon_node.value.id == 'icons'):
-                icon = 'icons.' + icon_node.attr
-            else:
-                raise SystemExit(
-                    path + ': on-demand ICON must be an icons.<name> '
-                    'reference; move the icon into wasp/icons.py')
+        name, icon = _validate_on_demand(path, node)
         entries.append((_module(path) + '.' + node.name, node.name, name, icon))
+    # System apps registered by name in register_defaults() are not in
+    # wasp.toml, so their sources are never scanned above. Scan the fixed
+    # list register_defaults() puts in the launcher ring, so opting one in
+    # (e.g. About) needs no wasp.toml entry. step_counter.py is not in the
+    # list: it is registered quick_ring=True and can never be an entry.
+    # A missing file is skipped: fixture roots have no wasp/apps/system/.
+    for stem in ('about', 'settings', 'software'):
+        path = 'wasp/apps/system/' + stem + '.py'
+        if not os.path.exists(os.path.join(base, path)):
+            continue
+        node = _on_demand_class(base, path)
+        if node is None:
+            continue
+        name, icon = _validate_on_demand(path, node)
+        entries.append(('apps.system.' + stem + '.' + node.name,
+                        node.name, name, icon))
     return entries
 
 
