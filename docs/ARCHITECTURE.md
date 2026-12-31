@@ -119,9 +119,13 @@ its entry, so switching to that entry again does nothing. Closing it calls
 entry references and collects: the instance, class and module are freed.
 Only the module wasp-os itself imported is released from `sys.modules` and
 its parent package; a module shared with another loaded application is not
-evicted and keeps working. If opening an on-demand application fails in
-import, construction or `foreground()`, the manager releases what it loaded,
-clears the failed application's events and ticks, returns to the watch face,
+evicted and keeps working. Sleeping releases an open on-demand application
+as well: the manager switches to the watch face before the display powers
+off, so `background()` runs and the instance is freed whatever the
+application's `sleep()` returns; waking returns to the face. If opening an
+on-demand application fails in import, construction or `foreground()`, the
+manager releases what it loaded, clears the failed application's events and
+ticks, returns to the watch face,
 keeps the launcher entry for a later tap, and shows a short message rendered
 by `PagerApp` over the face or vibrates if that message cannot be shown. The
 display is unmuted on every path. An application is still released when its

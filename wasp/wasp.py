@@ -240,6 +240,7 @@ class Manager():
         self._battery_low = False
         self._scheduled = False
         self._scheduling = False
+        self._leaving = None
 
     def secondary_init(self):
         global free
@@ -491,10 +492,17 @@ class Manager():
         old = self.app
         old_entry = self._entry
         if old:
-            if 'background' in dir(old):
+            if 'background' in dir(old) and old is not self._leaving:
+                # wasp-os-yvm.18: a switch made from inside background()
+                # must not background this app again, and must not be
+                # clobbered when background() returns.  Mark this app as
+                # the one leaving; self.app stays this application so
+                # scheduled work still dispatches to a real application.
+                self._leaving = old
                 try:
                     old.background()
                 except BaseException as e:
+                    self._leaving = None
                     if isinstance(e, Exception) and not _is_hang(e):
                         if isinstance(app, OnDemandEntry):
                             # Release the old application before recovering;
@@ -523,6 +531,11 @@ class Manager():
                     old = None
                     old_entry = None
                     raise
+                self._leaving = None
+                if self.app is not old:
+                    # A nested switch from inside background() completed a
+                    # full switch and released this app; leave its target.
+                    return
             # wasp-os-yvm.12: save the old app's state here.
 
         # Clear out any configuration from the old application
@@ -544,8 +557,20 @@ class Manager():
                 if _is_hang(e):
                     gc.collect()
                     raise
+                # wasp-os-yvm.18: a nested switch during the load won; keep
+                # its target.  _load_app() has released the module cache and
+                # the half-built instance is garbage.
+                if self.app is not None:
+                    gc.collect()
+                    return
                 gc.collect()
                 self._recover_on_demand()
+                return
+            # wasp-os-yvm.18: a switch completed during the load won; release
+            # the superseded instance without foregrounding it.
+            if self.app is not None:
+                instance = None
+                gc.collect()
                 return
             self.app = instance
             self._entry = app
@@ -711,9 +736,16 @@ class Manager():
         """Enter the deepest sleep state possible.
         """
         watch.backlight.set(0)
-        if 'sleep' not in dir(self.app) or not self.app.sleep():
+        # An on-demand app is released by the switch below, so its sleep()
+        # is never called (wasp-os-yvm.18); resident apps keep their current
+        # behaviour.
+        if self._entry is not None or 'sleep' not in dir(self.app) \
+                or not self.app.sleep():
             self.switch(self.quick_ring[0])
             self.app.sleep()
+        # background() of a brightness-changing app restored the backlight;
+        # put it back off before the display powers down.
+        watch.backlight.set(0)
         watch.display.poweroff()
         watch.touch.sleep()
         self._charging = watch.battery.charging()

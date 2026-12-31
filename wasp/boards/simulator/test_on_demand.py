@@ -23,7 +23,9 @@ import pytest
 
 import icons
 import wasp
-from test_lifecycle import launch_via_launcher, start_watch
+from test_lifecycle import (advance, _by_name, _module_constant,
+                            _wrapped_alert, launch_via_launcher,
+                            run_out_alarms, start_watch)
 
 
 class FixtureHang(Exception):
@@ -63,6 +65,9 @@ def _app_source(name, cls, display, value, extra=''):
         "\n"
         "    def background(self):\n"
         "        od_events.log.append('background:{name}')\n"
+        "\n"
+        "    def tick(self, ticks):\n"
+        "        pass\n"
         "\n"
         "    def work(self):\n"
         "        return bump(self.value)\n"
@@ -212,6 +217,197 @@ def _background_error_source(name, cls, display):
             name=name, cls=cls, display=display))
 
 
+_TORCH_SOURCE = (
+    "import sys\n"
+    "import weakref\n"
+    "import wasp\n"
+    "import od_events\n"
+    "\n"
+    "od_events.log.append('import:torch')\n"
+    "od_events.refs.append(\n"
+    "    ('module:torch', weakref.ref(sys.modules[__name__])))\n"
+    "\n"
+    "class TorchApp():\n"
+    "    ON_DEMAND = True\n"
+    "    NAME = 'Torch'\n"
+    "    ICON = None\n"
+    "\n"
+    "    def __init__(self):\n"
+    "        od_events.log.append('construct:torch')\n"
+    "        od_events.refs.append(\n"
+    "            ('instance:torch', weakref.ref(self)))\n"
+    "        od_events.refs.append(\n"
+    "            ('class:torch', weakref.ref(type(self))))\n"
+    "        self._saved_brightness = None\n"
+    "\n"
+    "    def foreground(self):\n"
+    "        od_events.log.append('foreground:torch')\n"
+    "        self._saved_brightness = wasp.system.brightness\n"
+    "        wasp.system.brightness = 3\n"
+    "        wasp.system.request_event(\n"
+    "            wasp.EventMask.TOUCH | wasp.EventMask.SWIPE_LEFTRIGHT\n"
+    "            | wasp.EventMask.SWIPE_UPDOWN)\n"
+    "        wasp.system.request_tick(1000)\n"
+    "\n"
+    "    def background(self):\n"
+    "        od_events.log.append('background:torch')\n"
+    "        if self._saved_brightness is not None:\n"
+    "            wasp.system.brightness = self._saved_brightness\n"
+    "\n"
+    "    def tick(self, ticks):\n"
+    "        if getattr(od_events, 'crash_in_tick', False):\n"
+    "            raise od_events.make_error()\n"
+    "\n"
+    "    def touch(self, event):\n"
+    "        if getattr(od_events, 'crash_in_touch', False):\n"
+    "            raise od_events.make_error()\n"
+    "\n"
+    "    def swipe(self, event):\n"
+    "        if getattr(od_events, 'crash_in_swipe', False):\n"
+    "            raise od_events.make_error()\n"
+    "\n"
+    "od_events.refs.append(\n"
+    "    ('class:TorchApp', weakref.ref(TorchApp)))\n")
+
+
+_SLEEPY_SOURCE = (
+    "import sys\n"
+    "import weakref\n"
+    "import wasp\n"
+    "import od_events\n"
+    "\n"
+    "od_events.log.append('import:sleepy')\n"
+    "od_events.refs.append(\n"
+    "    ('module:sleepy', weakref.ref(sys.modules[__name__])))\n"
+    "\n"
+    "class SleepyApp():\n"
+    "    ON_DEMAND = True\n"
+    "    NAME = 'Sleepy'\n"
+    "    ICON = None\n"
+    "\n"
+    "    def __init__(self):\n"
+    "        od_events.log.append('construct:sleepy')\n"
+    "        od_events.refs.append(\n"
+    "            ('instance:sleepy', weakref.ref(self)))\n"
+    "        od_events.refs.append(\n"
+    "            ('class:sleepy', weakref.ref(type(self))))\n"
+    "        self._saved_brightness = None\n"
+    "\n"
+    "    def foreground(self):\n"
+    "        od_events.log.append('foreground:sleepy')\n"
+    "        self._saved_brightness = wasp.system.brightness\n"
+    "        wasp.system.brightness = 3\n"
+    "\n"
+    "    def background(self):\n"
+    "        od_events.log.append('background:sleepy')\n"
+    "        if self._saved_brightness is not None:\n"
+    "            wasp.system.brightness = self._saved_brightness\n"
+    "\n"
+    "    def sleep(self):\n"
+    "        od_events.log.append('sleep:sleepy')\n"
+    "        return True\n"
+    "\n"
+    "    def wake(self):\n"
+    "        od_events.log.append('wake:sleepy')\n"
+    "\n"
+    "od_events.refs.append(\n"
+    "    ('class:SleepyApp', weakref.ref(SleepyApp)))\n")
+
+
+_NESTED_SOURCE = (
+    "import sys\n"
+    "import weakref\n"
+    "import wasp\n"
+    "import od_events\n"
+    "\n"
+    "od_events.log.append('import:nested')\n"
+    "od_events.refs.append(\n"
+    "    ('module:nested', weakref.ref(sys.modules[__name__])))\n"
+    "\n"
+    "class NestedApp():\n"
+    "    ON_DEMAND = True\n"
+    "    NAME = 'Nested'\n"
+    "    ICON = None\n"
+    "\n"
+    "    def __init__(self):\n"
+    "        od_events.log.append('construct:nested')\n"
+    "        od_events.refs.append(\n"
+    "            ('instance:nested', weakref.ref(self)))\n"
+    "        od_events.refs.append(\n"
+    "            ('class:nested', weakref.ref(type(self))))\n"
+    "        self._saved_brightness = None\n"
+    "\n"
+    "    def foreground(self):\n"
+    "        od_events.log.append('foreground:nested')\n"
+    "        self._saved_brightness = wasp.system.brightness\n"
+    "        wasp.system.brightness = 3\n"
+    "        wasp.system.request_event(\n"
+    "            wasp.EventMask.TOUCH | wasp.EventMask.SWIPE_LEFTRIGHT\n"
+    "            | wasp.EventMask.SWIPE_UPDOWN)\n"
+    "        wasp.system.request_tick(1000)\n"
+    "        if getattr(od_events, 'nested_fg', None) is not None:\n"
+    "            wasp.system.switch(od_events.nested_fg)\n"
+    "\n"
+    "    def background(self):\n"
+    "        od_events.log.append('background:nested')\n"
+    "        if self._saved_brightness is not None:\n"
+    "            wasp.system.brightness = self._saved_brightness\n"
+    "        if getattr(od_events, 'bg_runs_work', False):\n"
+    "            wasp.system._work()\n"
+    "        if getattr(od_events, 'nested_bg', None) is not None:\n"
+    "            wasp.system.switch(od_events.nested_bg)\n"
+    "\n"
+    "    def touch(self, event):\n"
+    "        od_events.log.append('touch:nested')\n"
+    "        if getattr(od_events, 'nested_touch', None) is not None:\n"
+    "            wasp.system.switch(od_events.nested_touch)\n"
+    "\n"
+    "    def tick(self, ticks):\n"
+    "        od_events.log.append('tick:nested')\n"
+    "\n"
+    "    def swipe(self, event):\n"
+    "        od_events.log.append('swipe:nested')\n"
+    "\n"
+    "od_events.refs.append(\n"
+    "    ('class:NestedApp', weakref.ref(NestedApp)))\n")
+
+
+_LOADWORK_SOURCE = (
+    "import sys\n"
+    "import weakref\n"
+    "import wasp\n"
+    "import od_events\n"
+    "\n"
+    "od_events.log.append('import:loadwork')\n"
+    "od_events.refs.append(\n"
+    "    ('module:loadwork', weakref.ref(sys.modules[__name__])))\n"
+    "\n"
+    "class LoadWorkApp():\n"
+    "    ON_DEMAND = True\n"
+    "    NAME = 'LoadWork'\n"
+    "    ICON = None\n"
+    "\n"
+    "    def __init__(self):\n"
+    "        od_events.log.append('construct:loadwork')\n"
+    "        od_events.refs.append(\n"
+    "            ('instance:loadwork', weakref.ref(self)))\n"
+    "        od_events.refs.append(\n"
+    "            ('class:loadwork', weakref.ref(type(self))))\n"
+    "        if getattr(od_events, 'work_on_load', False):\n"
+    "            wasp.system._work()\n"
+    "        if getattr(od_events, 'fail_on_load', None) is not None:\n"
+    "            raise od_events.fail_on_load\n"
+    "\n"
+    "    def foreground(self):\n"
+    "        od_events.log.append('foreground:loadwork')\n"
+    "\n"
+    "    def background(self):\n"
+    "        od_events.log.append('background:loadwork')\n"
+    "\n"
+    "od_events.refs.append(\n"
+    "    ('class:LoadWorkApp', weakref.ref(LoadWorkApp)))\n")
+
+
 @pytest.fixture
 def events(monkeypatch):
     """Event log, weak references and error factories shared by fixtures."""
@@ -268,6 +464,10 @@ def plugin_pkg(tmp_path, monkeypatch):
         "\n"
         "    def __init__(self):\n"
         "        raise MemoryError('cached failure')\n")
+    (pkg / 'torch.py').write_text(_TORCH_SOURCE)
+    (pkg / 'sleepy.py').write_text(_SLEEPY_SOURCE)
+    (pkg / 'nested.py').write_text(_NESTED_SOURCE)
+    (pkg / 'loadwork.py').write_text(_LOADWORK_SOURCE)
     monkeypatch.syspath_prepend(str(tmp_path))
     yield pkg
     for name in list(sys.modules):
@@ -318,6 +518,22 @@ def no_watchdog(monkeypatch, events):
     def alive():
         events.log.append('alive')
     monkeypatch.setattr(wasp, '_alive', alive)
+
+
+@pytest.fixture
+def backlight(monkeypatch):
+    """Record backlight levels without the simulator's button side effect.
+
+    The real simulator backlight simulates a button press whenever the
+    level changes, which would inject spurious events into _tick(); this
+    records the levels an app's brightness changes write instead.
+    """
+    levels = []
+
+    def set_level(level):
+        levels.append(level)
+    monkeypatch.setattr(wasp.watch.backlight, 'set', set_level)
+    return levels
 
 
 def _entry(module, cls, name):
@@ -770,3 +986,469 @@ def test_resident_and_direct_instances_are_not_released(boot, events):
     assert system.app is direct
     assert events.log.count('construct:resident') == 0
     assert not any(a is direct for a in system.launcher_ring)
+
+
+# ---------------------------------------------------------------------------
+# wasp-os-yvm.18: an open on-demand app is released on sleep, alarms and
+# crashes, and switches made from inside an app's own handlers end on the
+# last app requested.
+# ---------------------------------------------------------------------------
+
+
+def test_sleep_releases_open_on_demand_app(boot, events, backlight):
+    """Sleep releases an open on-demand app and leaves the backlight off."""
+    system = boot
+    face = system.quick_ring[0]
+    face_mask = system.event_mask
+    face_tick = system.tick_period_ms
+    torch = _entry('torch', 'TorchApp', 'Torch')
+    system.launcher_ring.append(torch)
+    start = len(events.refs)
+    events.log[:] = []
+    saved_brightness = system.brightness
+
+    system.switch(torch)
+    assert type(system.app).__name__ == 'TorchApp'
+    assert system.brightness == 3
+    # torch subscribed to events and a tick of its own.
+    assert system.event_mask != face_mask
+
+    system.sleep()
+    # The on-demand app is released like any other switch away.
+    assert system.app is face
+    assert system.sleep_at is None
+    assert events.log.count('background:torch') == 1
+    # torch's subscriptions are replaced by the face's, not added to.
+    assert system.event_mask == face_mask
+    assert system.tick_period_ms == face_tick
+    # background() restored the brightness, but sleep puts it back off.
+    assert system.brightness == saved_brightness
+    assert backlight[-1] == 0
+    assert any(a is torch for a in system.launcher_ring)
+    assert 'od_plugin.torch' not in sys.modules
+    assert _live_refs(events, start, ':torch') == []
+
+    system.wake()
+    assert system.app is face
+    assert system.brightness == saved_brightness
+    assert backlight[-1] == saved_brightness
+
+
+def test_sleep_releases_on_demand_app_that_handles_sleep(
+        boot, events, backlight):
+    """An on-demand app is released on sleep even if its sleep() says no."""
+    system = boot
+    face = system.quick_ring[0]
+    face_mask = system.event_mask
+    face_tick = system.tick_period_ms
+    sleepy = _entry('sleepy', 'SleepyApp', 'Sleepy')
+    system.launcher_ring.append(sleepy)
+    start = len(events.refs)
+    events.log[:] = []
+    saved_brightness = system.brightness
+
+    system.switch(sleepy)
+    assert type(system.app).__name__ == 'SleepyApp'
+    assert system.brightness == 3
+
+    system.sleep()
+    # SleepyApp.sleep() returns True, but it is on-demand, so it is
+    # released anyway and its sleep() is never called.
+    assert system.app is face
+    assert 'sleep:sleepy' not in events.log
+    assert events.log.count('background:sleepy') == 1
+    assert system.event_mask == face_mask
+    assert system.tick_period_ms == face_tick
+    assert system.brightness == saved_brightness
+    assert backlight[-1] == 0
+    assert _live_refs(events, start, ':sleepy') == []
+
+    system.wake()
+    assert system.app is face
+    assert backlight[-1] == saved_brightness
+
+
+def test_wake_after_lost_setup_redisplays_face(
+        boot, events, backlight, monkeypatch):
+    """wake() redraws the face when the display lost its setup asleep."""
+    system = boot
+    face = system.quick_ring[0]
+    face_mask = system.event_mask
+    face_tick = system.tick_period_ms
+    torch = _entry('torch', 'TorchApp', 'Torch')
+    system.launcher_ring.append(torch)
+    events.log[:] = []
+    saved_brightness = system.brightness
+
+    system.switch(torch)
+    system.sleep()
+    assert system.app is face
+    assert system.event_mask == face_mask
+    assert system.tick_period_ms == face_tick
+    assert backlight[-1] == 0
+
+    monkeypatch.setattr(wasp.watch.display, 'lost_setup', lambda: True)
+    redrawn = []
+    original_foreground = face.foreground
+
+    def counting_foreground():
+        redrawn.append(1)
+        return original_foreground()
+    monkeypatch.setattr(face, 'foreground', counting_foreground)
+
+    system.wake()
+    # The face is redrawn after the lost setup and the backlight returns.
+    assert system.app is face
+    assert redrawn == [1]
+    assert system.brightness == saved_brightness
+    assert backlight[-1] == saved_brightness
+    # The on-demand app is still released.
+    assert _live_refs(events, 0, ':torch') == []
+
+
+def test_alarm_fires_while_on_demand_app_open(boot, events):
+    """An alarm fires once while an on-demand app is open; it stays open."""
+    system = boot
+    face = system.quick_ring[0]
+    alpha = _entry(*ALPHA)
+    system.launcher_ring.append(alpha)
+
+    system.switch(alpha)
+    assert type(system.app).__name__ == 'AlphaApp'
+
+    # The step logger arms an alarm at boot; clear it for a clean queue.
+    system._alarms[:] = []
+    calls = []
+    alarm_time = wasp.watch.rtc.t + 1
+    system.set_alarm(alarm_time, lambda: calls.append(1))
+
+    advance(system, alarm_time + 1 - wasp.watch.rtc.t)
+    run_out_alarms(system)
+    assert calls == [1], 'the alarm did not fire exactly once'
+    # The callback did not switch apps: the on-demand app is still open.
+    assert type(system.app).__name__ == 'AlphaApp'
+
+    # Leaving releases it exactly once.
+    system.switch(face)
+    assert system.app is face
+    assert events.log.count('background:alpha') == 1
+
+
+def test_alarm_callback_switch_releases_and_loads_target(boot, events,
+                                                         backlight):
+    """An alarm callback that switches app releases the open app."""
+    system = boot
+    saved_brightness = system.brightness
+    torch = _entry('torch', 'TorchApp', 'Torch')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(torch)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+
+    system.switch(torch)
+    assert type(system.app).__name__ == 'TorchApp'
+    assert system.brightness == 3
+
+    system._alarms[:] = []
+    calls = []
+    alarm_time = wasp.watch.rtc.t + 1
+
+    def fire():
+        calls.append(1)
+        system.switch(beta)
+    system.set_alarm(alarm_time, fire)
+
+    advance(system, alarm_time + 1 - wasp.watch.rtc.t)
+    run_out_alarms(system)
+    assert calls == [1], 'the alarm did not fire exactly once'
+    # The callback switched to beta: torch is released, beta is open.
+    assert type(system.app).__name__ == 'BetaApp'
+    assert events.log.count('background:torch') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':torch') == []
+    assert 'od_plugin.torch' not in sys.modules
+
+
+def test_timer_alarm_fires_while_on_demand_app_open(boot, events, backlight):
+    """A real timer alarm firing releases the open on-demand app."""
+    system = boot
+    saved_brightness = system.brightness
+    torch = _entry('torch', 'TorchApp', 'Torch')
+    system.launcher_ring.append(torch)
+    start = len(events.refs)
+
+    timer = _by_name(system.launcher_ring, 'Timer')
+    calls = []
+    _wrapped_alert(timer, calls)
+    timer.minutes = 1
+    system._alarms[:] = []
+    timer._start()
+    alarm_time = timer.current_alarm
+
+    system.switch(torch)
+    assert type(system.app).__name__ == 'TorchApp'
+
+    advance(system, alarm_time + 1 - wasp.watch.rtc.t)
+    run_out_alarms(system)
+    assert calls == [1], 'the timer alarm did not fire exactly once'
+    # The timer's alert switched to the Timer app: torch is released and
+    # its brightness change is undone.
+    assert system.app is timer
+    assert timer.state == _module_constant('apps.user.timer', '_RINGING')
+    assert events.log.count('background:torch') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':torch') == []
+
+
+@pytest.mark.parametrize('hook', ['tick', 'touch', 'swipe'])
+@pytest.mark.parametrize('error,app_name', [
+    pytest.param(MemoryError, 'PagerApp', id='memory-pager'),
+    pytest.param(ValueError, 'CrashApp', id='error-crash'),
+])
+def test_crash_and_pager_release_open_on_demand_app(
+        boot, events, backlight, monkeypatch, hook, error, app_name):
+    """A crash or low-memory switch releases the open on-demand app."""
+    system = boot
+    saved_brightness = system.brightness
+    torch = _entry('torch', 'TorchApp', 'Torch')
+    system.launcher_ring.append(torch)
+    start = len(events.refs)
+    events.log[:] = []
+
+    system.switch(torch)
+    assert type(system.app).__name__ == 'TorchApp'
+    # Clear the boot step-logger alarm so it cannot fire mid-tick.
+    system._alarms[:] = []
+
+    events.make_error = error
+    setattr(events, 'crash_in_' + hook, True)
+
+    if hook == 'tick':
+        # Drive a due tick through _work().
+        advance(system, 1)
+        system.tick_expiry = wasp.watch.rtc.get_uptime_ms() - 1
+    else:
+        # Drive a touch or swipe through a patched touch event source.
+        event = [5, 120, 120] if hook == 'touch' else [1, 120, 120]
+        monkeypatch.setattr(wasp.watch.touch, 'get_event', lambda: event)
+        system.keep_awake()
+    system._work()
+
+    # The pager (low memory) or crash app is in front and torch is out.
+    assert type(system.app).__name__ == app_name
+    assert events.log.count('background:torch') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':torch') == []
+    assert 'od_plugin.torch' not in sys.modules
+
+
+def test_switch_from_foreground_lands_on_target(boot, events, backlight):
+    """A switch made from foreground() lands on the target app."""
+    system = boot
+    saved_brightness = system.brightness
+    nested = _entry('nested', 'NestedApp', 'Nested')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(nested)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+    events.log[:] = []
+
+    events.nested_fg = beta
+    system.switch(nested)
+
+    # The switch from foreground() won: beta is in front, NestedApp is out.
+    assert type(system.app).__name__ == 'BetaApp'
+    assert events.log.count('background:nested') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':nested') == []
+    assert 'od_plugin.nested' not in sys.modules
+
+
+def test_switch_from_touch_opens_another_on_demand_app(boot, events,
+                                                       backlight, monkeypatch):
+    """A switch made from touch() opens another on-demand app."""
+    system = boot
+    saved_brightness = system.brightness
+    nested = _entry('nested', 'NestedApp', 'Nested')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(nested)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+    events.log[:] = []
+
+    system.switch(nested)
+    assert type(system.app).__name__ == 'NestedApp'
+    assert system.brightness == 3
+
+    events.nested_touch = beta
+    monkeypatch.setattr(wasp.watch.touch, 'get_event',
+                        lambda: [5, 120, 120])
+    system.keep_awake()
+    system._tick()
+
+    assert type(system.app).__name__ == 'BetaApp'
+    assert events.log.count('background:nested') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':nested') == []
+    assert 'od_plugin.nested' not in sys.modules
+
+
+def test_switch_from_background_lands_on_target_and_releases(boot, events,
+                                                             backlight):
+    """A switch from background() is not clobbered by the outer switch.
+
+    Regression test for the _leaving guard: the app that is leaving is not
+    backgrounded a second time, and the outer switch leaves the nested
+    target in place instead of loading its own.
+    """
+    system = boot
+    face = system.quick_ring[0]
+    saved_brightness = system.brightness
+    nested = _entry('nested', 'NestedApp', 'Nested')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(nested)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+    events.log[:] = []
+
+    system.switch(nested)
+    assert type(system.app).__name__ == 'NestedApp'
+
+    events.nested_bg = face
+    system.switch(beta)
+
+    # The switch from background() won: the face is in front, not beta.
+    assert system.app is face
+    # NestedApp was backgrounded exactly once, not re-entered.
+    assert events.log.count('background:nested') == 1
+    # beta was never loaded: the outer switch left the nested target.
+    assert 'od_plugin.beta' not in sys.modules
+    assert events.log.count('construct:beta') == 0
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':nested') == []
+    assert 'od_plugin.nested' not in sys.modules
+
+
+def test_switch_during_load_wins_and_superseded_instance_released(
+        boot, events):
+    """A switch completed during a load wins; the superseded load is dropped.
+
+    The on-demand instance is constructed but never foregrounded: the
+    nested switch's target stays in front and the half-loaded instance is
+    released instead of clobbering it.
+    """
+    system = boot
+    face = system.quick_ring[0]
+    loadwork = _entry('loadwork', 'LoadWorkApp', 'LoadWork')
+    system.launcher_ring.append(loadwork)
+    start = len(events.refs)
+    events.log[:] = []
+
+    # Clear the boot step-logger alarm; arm one due alarm that switches to
+    # the face, and advance so rtc.update() is True and the alarm is due.
+    system._alarms[:] = []
+    calls = []
+
+    def fire():
+        calls.append(1)
+        system.switch(face)
+    alarm_time = wasp.watch.rtc.t + 1
+    system.set_alarm(alarm_time, fire)
+    advance(system, 2)
+
+    events.work_on_load = True
+    events.fail_on_load = None
+    system.switch(loadwork)
+
+    # The nested switch (face) won; the LoadWorkApp was never foregrounded.
+    assert system.app is face
+    assert calls == [1], 'the alarm did not fire exactly once'
+    assert 'construct:loadwork' in events.log
+    assert 'foreground:loadwork' not in events.log
+    assert _live_refs(events, start, ':loadwork') == []
+    assert 'od_plugin.loadwork' not in sys.modules
+
+
+def test_load_failure_after_nested_switch_keeps_target(boot, events,
+                                                       backlight):
+    """A load that fails after a nested switch keeps the nested target.
+
+    Without the failure-side guard, the recovery path would clear the
+    nested target and show the "Could not open app." message instead.
+    """
+    system = boot
+    face = system.quick_ring[0]
+    loadwork = _entry('loadwork', 'LoadWorkApp', 'LoadWork')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(loadwork)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+    events.log[:] = []
+
+    system._alarms[:] = []
+    calls = []
+
+    def fire():
+        calls.append(1)
+        system.switch(beta)
+    alarm_time = wasp.watch.rtc.t + 1
+    system.set_alarm(alarm_time, fire)
+    advance(system, 2)
+
+    events.work_on_load = True
+    events.fail_on_load = MemoryError
+    system.switch(loadwork)
+
+    # The nested switch (beta) won; the failed load did not recover over it.
+    assert type(system.app).__name__ == 'BetaApp'
+    assert calls == [1], 'the alarm did not fire exactly once'
+    assert 'message:Could not open app.' not in events.log
+    assert 'od_plugin.loadwork' not in sys.modules
+    assert _live_refs(events, start, ':loadwork') == []
+
+    # Leaving beta releases it exactly once.
+    system.switch(face)
+    assert system.app is face
+    assert events.log.count('background:beta') == 1
+    assert _live_refs(events, start, ':beta') == []
+    assert 'od_plugin.beta' not in sys.modules
+
+
+def test_scheduled_work_during_background_keeps_target_no_crash(
+        boot, events, backlight, monkeypatch):
+    """Scheduled work during background() dispatches to the real app.
+
+    The _leaving guard keeps self.app the real application while
+    background() runs, so _work() -> _tick() dispatches a due tick and a
+    pending touch to it instead of crashing on a placeholder.
+    """
+    system = boot
+    saved_brightness = system.brightness
+    nested = _entry('nested', 'NestedApp', 'Nested')
+    beta = _entry(*BETA)
+    system.launcher_ring.append(nested)
+    system.launcher_ring.append(beta)
+    start = len(events.refs)
+    events.log[:] = []
+
+    system.switch(nested)
+    assert type(system.app).__name__ == 'NestedApp'
+    system._alarms[:] = []
+
+    events.bg_runs_work = True
+    advance(system, 1)
+    system.tick_expiry = wasp.watch.rtc.get_uptime_ms() - 1
+    monkeypatch.setattr(wasp.watch.touch, 'get_event',
+                        lambda: [5, 120, 120])
+    system.switch(beta)
+
+    # The requested target stays in front: no CrashApp, no AttributeError.
+    assert type(system.app).__name__ == 'BetaApp'
+    # The due tick and pending touch dispatched to NestedApp during its
+    # background(), exactly once each.
+    assert events.log.count('tick:nested') == 1
+    assert events.log.count('touch:nested') == 1
+    assert events.log.count('background:nested') == 1
+    assert system.brightness == saved_brightness
+    assert _live_refs(events, start, ':nested') == []
+    assert 'od_plugin.nested' not in sys.modules
