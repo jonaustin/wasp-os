@@ -336,7 +336,10 @@ class Manager():
             # An uploaded app may be built in since: go by the class name
             builtin = {label.replace(' ', '') + 'App': module
                        for module, label in appregistry.software_list}
-            names = [type(app).__name__ for app in self.launcher_ring]
+            # An entry for an app that is not loaded is not an instance of
+            # its class: it names the class in CLASS instead
+            names = [getattr(app, 'CLASS', None) or type(app).__name__
+                     for app in self.launcher_ring]
             enabled = [app[app.rindex('.') + 1:] for app in apps]
             for app, name in zip(apps, enabled):
                 if name not in names:
@@ -346,7 +349,8 @@ class Manager():
             for name in builtin:
                 if name not in enabled:
                     for app in self.launcher_ring:
-                        if type(app).__name__ == name:
+                        if (getattr(app, 'CLASS', None)
+                                or type(app).__name__) == name:
                             self.launcher_ring.remove(app)
                             break
 

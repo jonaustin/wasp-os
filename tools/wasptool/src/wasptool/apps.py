@@ -146,7 +146,10 @@ FACES_LIST = (
 STATE = (
     'import wasp\n'
     '_s = wasp.system\n'
-    'print(repr([[type(a).__name__ for a in _s.launcher_ring],\n'
+    # An app that is not loaded is in the ring as an entry naming its
+    # class in CLASS, not as an instance of it
+    'print(repr([[(getattr(a,"CLASS",None) or type(a).__name__)\n'
+    '             for a in _s.launcher_ring],\n'
     '           type(_s.quick_ring[0]).__name__,\n'
     "           _s._settings.get('face'),\n"
     "           _s._settings.get('apps'),\n"
@@ -381,7 +384,8 @@ def _drop_snippet(cls):
     return (
         'import wasp\n'
         '_r = wasp.system.launcher_ring\n'
-        f'_a = [x for x in _r if type(x).__name__ == "{cls}"]\n'
+        f'_a = [x for x in _r if (getattr(x,"CLASS",None) or '
+        f'type(x).__name__) == "{cls}"]\n'
         'while _a:\n'
         '    _r.remove(_a.pop())\n'
         'del _a, _r\n'

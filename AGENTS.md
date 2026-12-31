@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `README.rst` | People using the project | What it is, quick start, requirements, configuration and what a run does |
 | `docs/ARCHITECTURE.md` | Developers and agents | Structure, run flow, design decisions and `## Invariants` |
+| `docs/ON-DEMAND-APPS.md` | The owner, developers and agents | Why applications load on demand, what it improves, its costs and what was ruled out |
 | `docs/ROADMAP.md` | The owner and agents planning work | Goals, Next, Candidates, Ruled out, Open questions and Decisions |
 | `docs/install.rst` | Users and developers | Installation, building, simulator use and troubleshooting |
 | `docs/appguide.rst` | Application developers | Application lifecycle, API, naming, submission and upload procedures |
