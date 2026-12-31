@@ -1,0 +1,1259 @@
+{
+  "generated_utc": "2026-12-31T10:44:19.964768+00:00",
+  "repo_rev": "30ec187",
+  "repo_rev_full": "30ec18706214396c46952732da1ce88dac38dc62",
+  "tools_sha256": "a37c94ea5372b50a754830383459669996a621099d6d193fc8e3fab6ed7e4082",
+  "heap_size_bytes": 42528,
+  "appregistry_sha256": "7e8fb326a7e8cbf9506c574b29c211043a7cc589c9ccf75fbe9568e1b7d3eec8",
+  "candidates": {
+    "real": 37,
+    "filler": 12
+  },
+  "after_startup": {
+    "free": 15328,
+    "largest": 12480
+  },
+  "capacity": {
+    "frozen": {
+      "set": "frozen",
+      "enabled": 20,
+      "usable": 15,
+      "failed": 1,
+      "not_attempted": 25,
+      "first_failure": {
+        "label": "word_clock",
+        "exception": "MemoryError",
+        "stage": "register"
+      },
+      "exhausted": true,
+      "not_restored": [
+        "terminal",
+        "hello",
+        "faces",
+        "template",
+        "weather"
+      ],
+      "launch_ms": {
+        "n": 20,
+        "min": 10,
+        "median": 26,
+        "max": 82
+      }
+    },
+    "uploaded": {
+      "set": "uploaded",
+      "enabled": 9,
+      "usable": 9,
+      "failed": 1,
+      "not_attempted": 38,
+      "first_failure": {
+        "label": "dual_clock",
+        "exception": "MemoryError",
+        "stage": "register"
+      },
+      "exhausted": true,
+      "not_restored": [],
+      "launch_ms": {
+        "n": 9,
+        "min": 10,
+        "median": 19,
+        "max": 84
+      }
+    }
+  },
+  "capacity_runs": {
+    "frozen": {
+      "runs": [
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 26,
+            "max": 82
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 27,
+            "max": 87
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 25,
+            "max": 83
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 25,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 16,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 25,
+            "max": 83
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 9,
+            "median": 25,
+            "max": 88
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 9,
+            "median": 25,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 10,
+            "median": 25,
+            "max": 83
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 9,
+            "median": 26,
+            "max": 78
+          }
+        },
+        {
+          "enabled": 20,
+          "usable": 15,
+          "not_restored": [
+            "terminal",
+            "hello",
+            "faces",
+            "template",
+            "weather"
+          ],
+          "first_failure": {
+            "label": "word_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 20,
+            "min": 9,
+            "median": 26,
+            "max": 79
+          }
+        }
+      ],
+      "launch_ms_by_app": {
+        "terminal cold": [
+          82,
+          87,
+          83,
+          79,
+          83,
+          88,
+          79,
+          83,
+          78,
+          79
+        ],
+        "terminal warm": [
+          82,
+          85,
+          78,
+          78,
+          85,
+          81,
+          79,
+          87,
+          81,
+          78
+        ],
+        "game_of_life cold": [
+          21,
+          20,
+          19,
+          18,
+          20,
+          21,
+          20,
+          22,
+          19,
+          19
+        ],
+        "game_of_life warm": [
+          20,
+          19,
+          22,
+          18,
+          21,
+          19,
+          19,
+          21,
+          19,
+          18
+        ],
+        "hello cold": [
+          21,
+          20,
+          22,
+          20,
+          22,
+          21,
+          21,
+          21,
+          20,
+          19
+        ],
+        "hello warm": [
+          21,
+          20,
+          19,
+          20,
+          20,
+          21,
+          20,
+          22,
+          22,
+          20
+        ],
+        "read_me cold": [
+          34,
+          34,
+          34,
+          32,
+          33,
+          34,
+          34,
+          34,
+          38,
+          33
+        ],
+        "read_me warm": [
+          35,
+          33,
+          35,
+          33,
+          33,
+          34,
+          33,
+          37,
+          35,
+          33
+        ],
+        "flashlight cold": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          9,
+          9,
+          11,
+          10,
+          9
+        ],
+        "flashlight warm": [
+          10,
+          10,
+          10,
+          9,
+          9,
+          9,
+          9,
+          9,
+          10,
+          9
+        ],
+        "haiku cold": [
+          35,
+          33,
+          33,
+          33,
+          33,
+          34,
+          33,
+          34,
+          35,
+          33
+        ],
+        "haiku warm": [
+          35,
+          33,
+          33,
+          34,
+          33,
+          34,
+          33,
+          33,
+          34,
+          34
+        ],
+        "sports cold": [
+          24,
+          23,
+          22,
+          23,
+          22,
+          23,
+          23,
+          23,
+          22,
+          22
+        ],
+        "sports warm": [
+          23,
+          23,
+          23,
+          22,
+          23,
+          23,
+          23,
+          22,
+          23,
+          23
+        ],
+        "faces cold": [
+          39,
+          38,
+          38,
+          36,
+          37,
+          38,
+          36,
+          37,
+          36,
+          37
+        ],
+        "faces warm": [
+          39,
+          37,
+          37,
+          36,
+          37,
+          37,
+          37,
+          37,
+          36,
+          36
+        ],
+        "resistor_clock cold": [
+          17,
+          16,
+          16,
+          16,
+          15,
+          16,
+          15,
+          16,
+          16,
+          16
+        ],
+        "resistor_clock warm": [
+          16,
+          16,
+          16,
+          17,
+          16,
+          17,
+          16,
+          16,
+          16,
+          15
+        ],
+        "dual_clock cold": [
+          25,
+          25,
+          25,
+          25,
+          25,
+          24,
+          24,
+          23,
+          26,
+          26
+        ],
+        "dual_clock warm": [
+          25,
+          24,
+          25,
+          24,
+          24,
+          24,
+          24,
+          24,
+          24,
+          24
+        ],
+        "phone_finder cold": [
+          31,
+          30,
+          30,
+          30,
+          29,
+          30,
+          30,
+          30,
+          29,
+          29
+        ],
+        "phone_finder warm": [
+          31,
+          29,
+          29,
+          30,
+          29,
+          29,
+          29,
+          30,
+          29,
+          29
+        ],
+        "chrono cold": [
+          18,
+          18,
+          17,
+          18,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ],
+        "chrono warm": [
+          18,
+          17,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          15,
+          16
+        ],
+        "clock cold": [
+          27,
+          27,
+          26,
+          27,
+          25,
+          26,
+          26,
+          27,
+          26,
+          26
+        ],
+        "clock warm": [
+          28,
+          26,
+          26,
+          27,
+          26,
+          26,
+          27,
+          26,
+          27,
+          27
+        ],
+        "fibonacci_clock cold": [
+          23,
+          22,
+          22,
+          23,
+          22,
+          22,
+          22,
+          22,
+          28,
+          21
+        ],
+        "fibonacci_clock warm": [
+          23,
+          22,
+          22,
+          22,
+          23,
+          22,
+          23,
+          23,
+          22,
+          22
+        ],
+        "template cold": [
+          16,
+          17,
+          16,
+          16,
+          16,
+          15,
+          17,
+          16,
+          16,
+          16
+        ],
+        "template warm": [
+          17,
+          17,
+          16,
+          16,
+          16,
+          16,
+          17,
+          16,
+          16,
+          16
+        ],
+        "beacon cold": [
+          48,
+          47,
+          47,
+          46,
+          46,
+          46,
+          47,
+          45,
+          46,
+          46
+        ],
+        "beacon warm": [
+          47,
+          47,
+          46,
+          46,
+          46,
+          47,
+          46,
+          47,
+          46,
+          50
+        ],
+        "calculator cold": [
+          30,
+          28,
+          27,
+          27,
+          27,
+          27,
+          27,
+          27,
+          27,
+          31
+        ],
+        "calculator warm": [
+          27,
+          29,
+          28,
+          27,
+          27,
+          28,
+          27,
+          27,
+          27,
+          30
+        ],
+        "level cold": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          9,
+          10,
+          9,
+          11
+        ],
+        "level warm": [
+          10,
+          11,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          9,
+          10
+        ],
+        "timer cold": [
+          26,
+          31,
+          25,
+          24,
+          25,
+          25,
+          25,
+          25,
+          24,
+          27
+        ],
+        "timer warm": [
+          26,
+          26,
+          26,
+          25,
+          25,
+          25,
+          25,
+          25,
+          24,
+          27
+        ],
+        "weather cold": [
+          29,
+          28,
+          30,
+          28,
+          28,
+          28,
+          29,
+          29,
+          29,
+          31
+        ],
+        "weather warm": [
+          30,
+          29,
+          29,
+          28,
+          28,
+          30,
+          28,
+          28,
+          28,
+          32
+        ]
+      },
+      "enabled": [
+        20,
+        20
+      ],
+      "usable": [
+        15,
+        16
+      ],
+      "median_launch_ms": [
+        25,
+        27
+      ]
+    },
+    "uploaded": {
+      "runs": [
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 19,
+            "max": 84
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 9,
+            "median": 20,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 9,
+            "median": 19,
+            "max": 77
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 20,
+            "max": 83
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 20,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 20,
+            "max": 78
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 19,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 9,
+            "median": 20,
+            "max": 79
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 10,
+            "median": 19,
+            "max": 78
+          }
+        },
+        {
+          "enabled": 9,
+          "usable": 9,
+          "not_restored": [],
+          "first_failure": {
+            "label": "dual_clock",
+            "exception": "MemoryError",
+            "stage": "register"
+          },
+          "launch_ms": {
+            "n": 9,
+            "min": 9,
+            "median": 19,
+            "max": 80
+          }
+        }
+      ],
+      "launch_ms_by_app": {
+        "terminal cold": [
+          84,
+          79,
+          77,
+          83,
+          79,
+          78,
+          79,
+          79,
+          78,
+          80
+        ],
+        "terminal warm": [
+          85,
+          77,
+          76,
+          89,
+          79,
+          76,
+          78,
+          79,
+          77,
+          79
+        ],
+        "game_of_life cold": [
+          21,
+          20,
+          19,
+          21,
+          20,
+          20,
+          20,
+          20,
+          19,
+          19
+        ],
+        "game_of_life warm": [
+          19,
+          18,
+          18,
+          20,
+          19,
+          18,
+          18,
+          19,
+          19,
+          19
+        ],
+        "read_me cold": [
+          34,
+          32,
+          32,
+          34,
+          33,
+          31,
+          33,
+          32,
+          33,
+          33
+        ],
+        "read_me warm": [
+          33,
+          33,
+          32,
+          33,
+          32,
+          38,
+          32,
+          34,
+          35,
+          34
+        ],
+        "hello cold": [
+          19,
+          20,
+          20,
+          20,
+          20,
+          20,
+          19,
+          25,
+          19,
+          20
+        ],
+        "hello warm": [
+          21,
+          20,
+          19,
+          20,
+          20,
+          19,
+          20,
+          21,
+          20,
+          20
+        ],
+        "haiku cold": [
+          37,
+          33,
+          33,
+          33,
+          33,
+          33,
+          33,
+          35,
+          33,
+          34
+        ],
+        "haiku warm": [
+          35,
+          33,
+          33,
+          34,
+          33,
+          33,
+          34,
+          33,
+          33,
+          34
+        ],
+        "flashlight cold": [
+          10,
+          9,
+          9,
+          10,
+          10,
+          10,
+          10,
+          9,
+          10,
+          9
+        ],
+        "flashlight warm": [
+          11,
+          9,
+          10,
+          9,
+          10,
+          10,
+          9,
+          9,
+          10,
+          9
+        ],
+        "resistor_clock cold": [
+          16,
+          16,
+          15,
+          16,
+          17,
+          16,
+          15,
+          15,
+          15,
+          15
+        ],
+        "resistor_clock warm": [
+          17,
+          15,
+          17,
+          16,
+          15,
+          16,
+          16,
+          15,
+          15,
+          15
+        ],
+        "chrono cold": [
+          19,
+          17,
+          17,
+          17,
+          18,
+          17,
+          18,
+          18,
+          17,
+          17
+        ],
+        "chrono warm": [
+          17,
+          16,
+          16,
+          16,
+          18,
+          17,
+          16,
+          17,
+          16,
+          16
+        ],
+        "template cold": [
+          16,
+          15,
+          15,
+          16,
+          17,
+          20,
+          16,
+          16,
+          16,
+          15
+        ],
+        "template warm": [
+          18,
+          16,
+          15,
+          16,
+          18,
+          17,
+          16,
+          16,
+          18,
+          15
+        ]
+      },
+      "enabled": [
+        9,
+        9
+      ],
+      "usable": [
+        9,
+        9
+      ],
+      "median_launch_ms": [
+        19,
+        20
+      ]
+    }
+  },
+  "capacity_inferred": [],
+  "installed_only": {
+    "with_uploads": {
+      "free": 15216,
+      "largest": 12368
+    },
+    "without_uploads": {
+      "free": 15216,
+      "largest": 12368
+    },
+    "cost_bytes": 0
+  },
+  "lifecycle_control": {
+    "cycles_completed": 3,
+    "form": "control",
+    "text": "retention proxy control control: free before enable 14608 B, after 3 of 3 cycles 14592 B; retained 16 B (nothing retained)",
+    "label": "lifecycle",
+    "free_after": 14592,
+    "free_before": 14608,
+    "t_ms": 412592379,
+    "retention_proxy": true,
+    "app": "control",
+    "kind": "note"
+  },
+  "load_cost_control": {
+    "spec": "apps.control.ControlApp",
+    "free_before": 16048,
+    "delta_register": 0,
+    "status": "ok",
+    "delta_launch": 0,
+    "free_after_register": 16048,
+    "mpy_bytes": null,
+    "origin_file": "loadcost.py",
+    "origin_via": "__globals__",
+    "free_after_launch": 16048,
+    "app": "control",
+    "launch_exception": null,
+    "launch_ms": 2,
+    "t_ms": 0,
+    "label": "loadcost:control",
+    "form": "control",
+    "stage": "loadcost:control"
+  },
+  "reboot": {
+    "launched": 4,
+    "failed": []
+  },
+  "settings_visits": {
+    "cycles": 5,
+    "free_before_first": 15088,
+    "free_after_each": [
+      15088,
+      15088,
+      15088,
+      15088,
+      15088
+    ],
+    "largest_after_each": [
+      8176,
+      8192,
+      8176,
+      8192,
+      8176
+    ],
+    "retained": 0
+  },
+  "probe_overhead": {
+    "stages_compared": 16,
+    "wall_ms_instrumented_minus_control": -24,
+    "free_bytes_instrumented_minus_control": 208
+  },
+  "repeat_variance": {
+    "n": 10,
+    "free_min": 15328,
+    "free_max": 15328,
+    "free_spread": 0,
+    "largest_min": 12480,
+    "largest_max": 12480
+  },
+  "n_repeats": 10,
+  "missing_boot_stages": [],
+  "scope": "32-bit unix MicroPython under hardware stand-ins; driver/graphics stages unavailable or simulated, not measured. Launch ms is Rosetta/Docker-relative."
+}

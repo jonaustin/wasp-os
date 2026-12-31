@@ -1,0 +1,206 @@
+mem: total=6020, current=2586, peak=2586
+stack: 2688 out of 40000
+GC: total: 41536, used: 2288, free: 39248
+ No. of 1-blocks: 43, 2-blocks: 14, max blk sz: 12, max free sz: 2422
+{"low": null, "t_ms": 412606975, "status": "ok", "label": "workload:restore", "free": 39248, "stage": "interpreter", "delta": null}
+mem: total=23727, current=13449, peak=13513
+stack: 2688 out of 40000
+GC: total: 41536, used: 12064, free: 29472
+ No. of 1-blocks: 249, 2-blocks: 60, max blk sz: 30, max free sz: 1716
+{"t_ms": 412606979, "low": null, "status": "ok", "label": "workload:restore", "free": 29472, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=41144, current=23614, peak=23774
+stack: 2688 out of 40000
+GC: total: 41536, used: 21488, free: 20048
+ No. of 1-blocks: 482, 2-blocks: 86, max blk sz: 30, max free sz: 1164
+{"low": null, "t_ms": 412606984, "status": "ok", "label": "workload:restore", "free": 20048, "stage": "manager", "delta": 9424}
+mem: total=82244, current=34790, peak=35850
+stack: 2688 out of 40000
+GC: total: 41536, used: 27552, free: 13984
+ No. of 1-blocks: 648, 2-blocks: 103, max blk sz: 30, max free sz: 829
+{"low": null, "t_ms": 412606996, "status": "ok", "label": "workload:restore", "free": 13984, "stage": "registered_defaults", "delta": 6064}
+mem: total=159821, current=56816, peak=57828
+stack: 2688 out of 40000
+GC: total: 41536, used: 37680, free: 3856
+ No. of 1-blocks: 848, 2-blocks: 131, max blk sz: 32, max free sz: 100
+{"low": null, "t_ms": 412607009, "status": "ok", "label": "workload:restore", "free": 3856, "stage": "restored_settings", "delta": 10128}
+mem: total=176691, current=70502, peak=70902
+stack: 2688 out of 40000
+GC: total: 41536, used: 37776, free: 3760
+ No. of 1-blocks: 850, 2-blocks: 131, max blk sz: 32, max free sz: 81
+{"low": 0, "t_ms": 412607040, "status": "ok", "label": "workload:restore", "free": 3760, "stage": "first_face_draw", "delta": 96}
+mem: total=262082, current=150389, peak=150641
+stack: 1952 out of 40000
+GC: total: 41536, used: 38032, free: 3504
+ No. of 1-blocks: 851, 2-blocks: 133, max blk sz: 32, max free sz: 69
+{"spec": "apps.system.about", "status": "ok", "t_ms": 412607156, "kind": "AboutApp", "mpy_bytes": null, "delta": 256, "label": "workload:restore", "low": 0, "free": 3504, "app": "About", "launch_ms": 83, "attempt": "restored", "form": "frozen", "stage": "app:About:restored"}
+mem: total=364538, current=243869, peak=244121
+stack: 1952 out of 40000
+GC: total: 41536, used: 38032, free: 3504
+ No. of 1-blocks: 851, 2-blocks: 133, max blk sz: 32, max free sz: 69
+{"spec": "apps.system.about", "status": "ok", "t_ms": 412607275, "kind": "AboutApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 3504, "app": "About", "launch_ms": 86, "attempt": "relaunched", "form": "frozen", "stage": "app:About:relaunched"}
+mem: total=420933, current=291768, peak=292008
+stack: 1952 out of 40000
+GC: total: 41536, used: 38096, free: 3440
+ No. of 1-blocks: 849, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.beacon", "status": "ok", "t_ms": 412607353, "kind": "BeaconApp", "mpy_bytes": null, "delta": 64, "label": "workload:restore", "low": 0, "free": 3440, "app": "Beacon", "launch_ms": 48, "attempt": "restored", "form": "frozen", "stage": "app:Beacon:restored"}
+mem: total=477407, current=339570, peak=339810
+stack: 1952 out of 40000
+GC: total: 41536, used: 38096, free: 3440
+ No. of 1-blocks: 849, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.beacon", "status": "ok", "t_ms": 412607431, "kind": "BeaconApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 3440, "app": "Beacon", "launch_ms": 49, "attempt": "relaunched", "form": "frozen", "stage": "app:Beacon:relaunched"}
+mem: total=521699, current=372238, peak=372618
+stack: 1952 out of 40000
+GC: total: 41536, used: 38096, free: 3440
+ No. of 1-blocks: 849, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.calculator", "status": "ok", "t_ms": 412607490, "kind": "CalculatorApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 3440, "app": "Calc", "launch_ms": 28, "attempt": "restored", "form": "frozen", "stage": "app:Calc:restored"}
+mem: total=565971, current=404886, peak=405266
+stack: 1952 out of 40000
+GC: total: 41536, used: 38096, free: 3440
+ No. of 1-blocks: 849, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.calculator", "status": "ok", "t_ms": 412607548, "kind": "CalculatorApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 3440, "app": "Calc", "launch_ms": 29, "attempt": "relaunched", "form": "frozen", "stage": "app:Calc:relaunched"}
+mem: total=593313, current=422940, peak=423516
+stack: 1952 out of 40000
+GC: total: 41536, used: 38112, free: 3424
+ No. of 1-blocks: 850, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.chrono", "status": "ok", "t_ms": 412607595, "kind": "ChronoApp", "mpy_bytes": null, "delta": 16, "label": "workload:restore", "low": 0, "free": 3424, "app": "Chrono", "launch_ms": 18, "attempt": "restored", "form": "frozen", "stage": "app:Chrono:restored"}
+mem: total=620639, current=440978, peak=441554
+stack: 1952 out of 40000
+GC: total: 41536, used: 38112, free: 3424
+ No. of 1-blocks: 850, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.chrono", "status": "ok", "t_ms": 412607641, "kind": "ChronoApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 144, "free": 3424, "app": "Chrono", "launch_ms": 17, "attempt": "relaunched", "form": "frozen", "stage": "app:Chrono:relaunched"}
+mem: total=650713, current=464980, peak=465404
+stack: 1952 out of 40000
+GC: total: 41536, used: 38128, free: 3408
+ No. of 1-blocks: 851, 2-blocks: 132, max blk sz: 32, max free sz: 31
+{"spec": "apps.user.clock", "status": "ok", "t_ms": 412607697, "kind": "ClockApp", "mpy_bytes": null, "delta": 16, "label": "workload:restore", "low": 16, "free": 3408, "app": "Clock", "launch_ms": 27, "attempt": "restored", "form": "frozen", "stage": "app:Clock:restored"}
+mem: total=680768, current=488963, peak=489403
+stack: 1952 out of 40000
+GC: total: 41536, used: 38128, free: 3408
+ No. of 1-blocks: 851, 2-blocks: 132, max blk sz: 32, max free sz: 44
+{"spec": "apps.user.clock", "status": "ok", "t_ms": 412607753, "kind": "ClockApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 3408, "app": "Clock", "launch_ms": 27, "attempt": "relaunched", "form": "frozen", "stage": "app:Clock:relaunched"}
+mem: total=699725, current=503612, peak=503832
+stack: 1952 out of 40000
+GC: total: 41536, used: 38144, free: 3392
+ No. of 1-blocks: 852, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.dual_clock", "status": "ok", "t_ms": 412607806, "kind": "DualClockApp", "mpy_bytes": null, "delta": 16, "label": "workload:restore", "low": 32, "free": 3392, "app": "Dual", "launch_ms": 24, "attempt": "restored", "form": "frozen", "stage": "app:Dual:restored"}
+mem: total=718663, current=518242, peak=518462
+stack: 1952 out of 40000
+GC: total: 41536, used: 38144, free: 3392
+ No. of 1-blocks: 852, 2-blocks: 132, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.dual_clock", "status": "ok", "t_ms": 412607862, "kind": "DualClockApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 2368, "free": 3392, "app": "Dual", "launch_ms": 25, "attempt": "relaunched", "form": "frozen", "stage": "app:Dual:relaunched"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.user.faces", "t_ms": 0, "stage": "app:Faces:restored", "status": "failed", "kind": "FacesApp", "exception": "MemoryError", "app": "Faces"}
+mem: total=770484, current=557705, peak=558165
+stack: 1952 out of 40000
+GC: total: 41536, used: 39040, free: 2496
+ No. of 1-blocks: 868, 2-blocks: 135, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.fibonacci_clock", "status": "ok", "t_ms": 412607953, "kind": "FibonacciClockApp", "mpy_bytes": null, "delta": 896, "label": "workload:restore", "low": 16, "free": 2496, "app": "Fibo", "launch_ms": 23, "attempt": "restored", "form": "frozen", "stage": "app:Fibo:restored"}
+mem: total=800395, current=581068, peak=581544
+stack: 1952 out of 40000
+GC: total: 41536, used: 39056, free: 2480
+ No. of 1-blocks: 869, 2-blocks: 135, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.fibonacci_clock", "status": "ok", "t_ms": 412608005, "kind": "FibonacciClockApp", "mpy_bytes": null, "delta": 16, "label": "workload:restore", "low": 16, "free": 2480, "app": "Fibo", "launch_ms": 23, "attempt": "relaunched", "form": "frozen", "stage": "app:Fibo:relaunched"}
+mem: total=840735, current=613364, peak=613740
+stack: 1952 out of 40000
+GC: total: 41536, used: 39152, free: 2384
+ No. of 1-blocks: 873, 2-blocks: 136, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.phone_finder", "status": "ok", "t_ms": 412608065, "kind": "PhoneFinderApp", "mpy_bytes": null, "delta": 96, "label": "workload:restore", "low": 0, "free": 2384, "app": "Finder", "launch_ms": 30, "attempt": "restored", "form": "frozen", "stage": "app:Finder:restored"}
+mem: total=880971, current=645644, peak=646020
+stack: 1952 out of 40000
+GC: total: 41536, used: 39152, free: 2384
+ No. of 1-blocks: 873, 2-blocks: 136, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.phone_finder", "status": "ok", "t_ms": 412608124, "kind": "PhoneFinderApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2384, "app": "Finder", "launch_ms": 29, "attempt": "relaunched", "form": "frozen", "stage": "app:Finder:relaunched"}
+mem: total=932239, current=687512, peak=687960
+stack: 1952 out of 40000
+GC: total: 41536, used: 39184, free: 2352
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 48
+{"spec": "apps.user.haiku", "status": "ok", "t_ms": 412608189, "kind": "HaikuApp", "mpy_bytes": null, "delta": 32, "label": "workload:restore", "low": 0, "free": 2352, "app": "Haiku", "launch_ms": 35, "attempt": "restored", "form": "frozen", "stage": "app:Haiku:restored"}
+mem: total=983733, current=729574, peak=730022
+stack: 1952 out of 40000
+GC: total: 41536, used: 39184, free: 2352
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 22
+{"spec": "apps.user.haiku", "status": "ok", "t_ms": 412608253, "kind": "HaikuApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2352, "app": "Haiku", "launch_ms": 34, "attempt": "relaunched", "form": "frozen", "stage": "app:Haiku:relaunched"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.user.hello", "t_ms": 0, "stage": "app:Hello:restored", "status": "failed", "kind": "HelloApp", "exception": "MemoryError", "app": "Hello"}
+mem: total=1022039, current=758912, peak=759320
+stack: 1952 out of 40000
+GC: total: 41536, used: 39104, free: 2432
+ No. of 1-blocks: 870, 2-blocks: 134, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.level", "status": "ok", "t_ms": 412608332, "kind": "LevelApp", "mpy_bytes": null, "delta": -80, "label": "workload:restore", "low": 1488, "free": 2432, "app": "Level", "launch_ms": 10, "attempt": "restored", "form": "frozen", "stage": "app:Level:restored"}
+mem: total=1040734, current=773219, peak=773627
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.level", "status": "ok", "t_ms": 412608372, "kind": "LevelApp", "mpy_bytes": null, "delta": 192, "label": "workload:restore", "low": 496, "free": 2240, "app": "Level", "launch_ms": 10, "attempt": "relaunched", "form": "frozen", "stage": "app:Level:relaunched"}
+mem: total=1092495, current=821164, peak=821420
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.game_of_life", "status": "ok", "t_ms": 412608422, "kind": "GameOfLifeApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2240, "app": "Life", "launch_ms": 21, "attempt": "restored", "form": "frozen", "stage": "app:Life:restored"}
+mem: total=1144045, current=868986, peak=869242
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.game_of_life", "status": "ok", "t_ms": 412608473, "kind": "GameOfLifeApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 1392, "free": 2240, "app": "Life", "launch_ms": 21, "attempt": "relaunched", "form": "frozen", "stage": "app:Life:relaunched"}
+mem: total=1192753, current=909226, peak=909590
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.read_me", "status": "ok", "t_ms": 412608535, "kind": "ReadMeApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 16, "free": 2240, "app": "ReadMe", "launch_ms": 33, "attempt": "restored", "form": "frozen", "stage": "app:ReadMe:restored"}
+mem: total=1241397, current=949402, peak=949766
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.read_me", "status": "ok", "t_ms": 412608597, "kind": "ReadMeApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2240, "app": "ReadMe", "launch_ms": 34, "attempt": "relaunched", "form": "frozen", "stage": "app:ReadMe:relaunched"}
+mem: total=1261343, current=964116, peak=964468
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.resistor_clock", "status": "ok", "t_ms": 412608642, "kind": "ResistorClockApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 432, "free": 2240, "app": "Resist", "launch_ms": 15, "attempt": "restored", "form": "frozen", "stage": "app:Resist:restored"}
+mem: total=1281319, current=978860, peak=979212
+stack: 1952 out of 40000
+GC: total: 41536, used: 39296, free: 2240
+ No. of 1-blocks: 871, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.resistor_clock", "status": "ok", "t_ms": 412608686, "kind": "ResistorClockApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 448, "free": 2240, "app": "Resist", "launch_ms": 15, "attempt": "relaunched", "form": "frozen", "stage": "app:Resist:relaunched"}
+mem: total=1314777, current=1005070, peak=1005434
+stack: 1952 out of 40000
+GC: total: 41536, used: 39472, free: 2064
+ No. of 1-blocks: 876, 2-blocks: 136, max blk sz: 32, max free sz: 25
+{"spec": "apps.system.settings", "status": "ok", "t_ms": 412608741, "kind": "SettingsApp", "mpy_bytes": null, "delta": 176, "label": "workload:restore", "low": 0, "free": 2064, "app": "Settings", "launch_ms": 27, "attempt": "restored", "form": "frozen", "stage": "app:Settings:restored"}
+mem: total=1348543, current=1031456, peak=1031820
+stack: 1952 out of 40000
+GC: total: 41536, used: 39472, free: 2064
+ No. of 1-blocks: 876, 2-blocks: 136, max blk sz: 32, max free sz: 25
+{"spec": "apps.system.settings", "status": "ok", "t_ms": 412608797, "kind": "SettingsApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2064, "app": "Settings", "launch_ms": 26, "attempt": "relaunched", "form": "frozen", "stage": "app:Settings:relaunched"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.system.software", "t_ms": 0, "stage": "app:Software:restored", "status": "failed", "kind": "SoftwareApp", "exception": "MemoryError", "app": "Software"}
+mem: total=1400495, current=1074244, peak=1074700
+stack: 1952 out of 40000
+GC: total: 41536, used: 39104, free: 2432
+ No. of 1-blocks: 871, 2-blocks: 134, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.sports", "status": "ok", "t_ms": 412608882, "kind": "SportsApp", "mpy_bytes": null, "delta": -368, "label": "workload:restore", "low": 0, "free": 2432, "app": "Sports", "launch_ms": 22, "attempt": "restored", "form": "frozen", "stage": "app:Sports:restored"}
+mem: total=1432597, current=1100962, peak=1101418
+stack: 1952 out of 40000
+GC: total: 41536, used: 39104, free: 2432
+ No. of 1-blocks: 871, 2-blocks: 134, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.sports", "status": "ok", "t_ms": 412608934, "kind": "SportsApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 0, "free": 2432, "app": "Sports", "launch_ms": 23, "attempt": "relaunched", "form": "frozen", "stage": "app:Sports:relaunched"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.user.template", "t_ms": 0, "stage": "app:Template:restored", "status": "failed", "kind": "TemplateApp", "exception": "MemoryError", "app": "Template"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.user.terminal", "t_ms": 0, "stage": "app:Terminal:restored", "status": "failed", "kind": "TerminalApp", "exception": "MemoryError", "app": "Terminal"}
+mem: total=1507147, current=1159834, peak=1160150
+stack: 1952 out of 40000
+GC: total: 41536, used: 39248, free: 2288
+ No. of 1-blocks: 879, 2-blocks: 134, max blk sz: 32, max free sz: 17
+{"spec": "apps.user.timer", "status": "ok", "t_ms": 412609067, "kind": "TimerApp", "mpy_bytes": null, "delta": 144, "label": "workload:restore", "low": 16, "free": 2288, "app": "Timer", "launch_ms": 25, "attempt": "restored", "form": "frozen", "stage": "app:Timer:restored"}
+mem: total=1541162, current=1185979, peak=1186295
+stack: 1952 out of 40000
+GC: total: 41536, used: 39440, free: 2096
+ No. of 1-blocks: 880, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.timer", "status": "ok", "t_ms": 412609121, "kind": "TimerApp", "mpy_bytes": null, "delta": 192, "label": "workload:restore", "low": 0, "free": 2096, "app": "Timer", "launch_ms": 25, "attempt": "relaunched", "form": "frozen", "stage": "app:Timer:relaunched"}
+mem: total=1559095, current=1200116, peak=1200352
+stack: 1952 out of 40000
+GC: total: 41536, used: 39312, free: 2224
+ No. of 1-blocks: 872, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.flashlight", "status": "ok", "t_ms": 412609160, "kind": "FlashlightApp", "mpy_bytes": null, "delta": -128, "label": "workload:restore", "low": 1216, "free": 2224, "app": "Torch", "launch_ms": 10, "attempt": "restored", "form": "frozen", "stage": "app:Torch:restored"}
+mem: total=1576914, current=1214139, peak=1214375
+stack: 1952 out of 40000
+GC: total: 41536, used: 39312, free: 2224
+ No. of 1-blocks: 872, 2-blocks: 135, max blk sz: 32, max free sz: 25
+{"spec": "apps.user.flashlight", "status": "ok", "t_ms": 412609198, "kind": "FlashlightApp", "mpy_bytes": null, "delta": 0, "label": "workload:restore", "low": 1152, "free": 2224, "app": "Torch", "launch_ms": 9, "attempt": "relaunched", "form": "frozen", "stage": "app:Torch:relaunched"}
+{"form": "frozen", "attempt": "restored", "spec": "apps.user.weather", "t_ms": 0, "stage": "app:Weather:restored", "status": "failed", "kind": "WeatherApp", "exception": "MemoryError", "app": "Weather"}
