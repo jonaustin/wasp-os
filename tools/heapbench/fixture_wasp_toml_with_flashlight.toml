@@ -1,0 +1,55 @@
+# Variant wasp.toml for heapbench on-demand probe.
+# Adds Flashlight to the default build so it appears in on_demand_list
+# (after split) or software_list (before split).
+
+[[app]]
+file = 'apps/stopwatch.py'
+quick_ring = true
+
+[[app]]
+file = 'apps/heart.py'
+quick_ring = true
+
+[[app]]
+file = 'apps/alarm.py'
+auto_load = true
+
+[[app]]
+file = 'apps/timer.py'
+auto_load = true
+
+[[app]]
+file = 'apps/calculator.py'
+
+[[app]]
+file = 'apps/game_of_life.py'
+
+[[app]]
+file = 'apps/flashlight.py'
+
+[[app]] # If only one watch face is included this app can be removed
+file = 'apps/faces.py'
+auto_load = true
+no_except = true
+
+[[watchface]]
+file = 'watch_faces/clock.py'
+
+[[watchface]] # Requires ClockApp to also be installed
+file = 'watch_faces/week_clock.py'
+default = true
+
+[[watchface]]
+file = 'watch_faces/chrono.py'
+
+[[watchface]]
+file = 'watch_faces/pixel_clock.py'
+
+[[watchface]]
+file = 'watch_faces/word_clock.py'
+
+[[watchface]]
+file = 'watch_faces/fibonacci_clock.py'
+
+[[watchface]]
+file = 'watch_faces/terminal.py'

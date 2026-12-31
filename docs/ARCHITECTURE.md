@@ -184,6 +184,28 @@ module strings and its icon are frozen constants, like the bytecode, so
 enabling, restoring and restarting an on-demand application imports nothing
 and retains only the entry. Emulator figures, like the table's.
 
+On-demand loading stop-point measurements (emulator, 32-bit MicroPython with
+the watch's 42.5 KB heap, 20 rounds of opening/closing Flashlight and About
+mixed with Settings, Software and Stopwatch):
+
+| Metric | Before (69d3029) | After (bb3e2a3) | Notes |
+|--------|------------------|-----------------|-------|
+| Idle heap (free after boot) | 15344 B | 16320 B | +976 B; boot checkpoint ``restored_settings`` |
+| Bytes per idle entry | 384 B (resident app) | 48 B (OnDemandEntry) | Measured with the same method on both revisions |
+| Residual free heap after switch | 12912 B | 2144 B | Round 1, before collection; low_water is 0 for About (stand-in samples on display writes only) |
+| Shared-code RAM | 20704 B (manager checkpoint) | 20368 B (manager checkpoint) | 336 B difference; on-demand infrastructure cost |
+| Opening time (median) | 76 ms (switch-only) | 76 ms (includes module load) | Range 74-87 ms before, 74-92 ms after; before is not like-for-like load latency |
+| Internal flash free | 4.9 KB | 3.4 KB | Default PineTime build; 1.5 KB used by on-demand infrastructure |
+| Free heap stability | 0 B spread over 20 rounds | 0 B spread over 20 rounds | Both level off; before settles at 14544 B, after at 15696 B |
+| Largest free block stability | 8608 B steady at round ends | 10096 B steady at round ends | No fragmentation; both level off |
+
+Remaining references after 20 rounds: the launcher ring holds the
+OnDemandEntry instances for About and Flashlight, the loaded instances for
+Settings, Software and Calculator, and the watch face is in the manager state.
+The post-run ring is ``[OnDemandEntry, CalculatorApp, SettingsApp,
+SoftwareApp, OnDemandEntry]``. No app modules remain in ``sys.modules``.
+The manager holds the current face. All references are expected and retained.
+
 Each row is *retained* bytes, not peak: free bytes before the load minus free
 bytes after it settles, so transient allocations are not counted. The stage
 view reports each checkpoint's *largest contiguous free GC run* (``Largest B``),
