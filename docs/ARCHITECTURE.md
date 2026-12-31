@@ -105,13 +105,33 @@ stays as long as that application does: such imports are not evicted, so
 itself is registered. Uploaded applications import as top-level modules and
 have no parent package to release.
 
+An application opts in to on-demand loading with the class attribute
+`ON_DEMAND = True`. A build that enables one puts a small `OnDemandEntry` in
+the launcher ring instead of a live instance; the entry holds the
+application's NAME, ICON, CLASS name and module path, and creating it does not
+import the module. Opening the entry calls `Manager.switch()`: the old
+application is backgrounded, the manager's old references are dropped, the
+heap is collected, the new module is imported and constructed using the same
+release as `register()`, and the instance is foregrounded. While the
+application is open `self.app` is the live instance and the manager tracks
+its entry, so switching to that entry again does nothing. Closing it calls
+`background()` once, clears the event mask and tick, drops the instance and
+entry references and collects: the instance, class and module are freed.
+Only the module wasp-os itself imported is released from `sys.modules` and
+its parent package; a module shared with another loaded application is not
+evicted and keeps working. A failed load releases what it loaded and raises;
+friendly recovery is not implemented yet. No shipped application opts in and
+no normal build creates entries, so existing applications, watch faces, the
+quick ring, direct instances and custom `main.py` behave as before.
+
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application
 loaded -- measured with the ``heapbench``
 profiler ({ref}`heapbench <heapbench>`) on a 32-bit MicroPython with the
-watch's 42.5 KB heap and the same OS frozen into the image. A driver-less boot
-leaves 20704 B free after the manager loads and 15616 B after the checked-in
-``wasp.toml``'s auto-loaded apps, saved settings and first watch face.
+watch's 42.5 KB heap and the same OS frozen into the image. In the tracked
+`085d773` baseline a driver-less boot leaves 20704 B free after the manager
+loads and 15616 B after the checked-in ``wasp.toml``'s auto-loaded apps,
+saved settings and first watch face.
 
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
