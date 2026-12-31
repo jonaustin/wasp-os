@@ -1,6 +1,0 @@
-Set         Enabled Usable First failure                               Launch ms
---------------------------------------------------------------------------------
-frozen           19     18 weather (MemoryError) [26 left]                 24-27
-uploaded          9      9 dual_clock (MemoryError) [38 left]              19-20
-Fixed test set: compare runs only, not a limit for a watch. Usable: also
-relaunched, and again after a restart. Ranges cover every repeat.

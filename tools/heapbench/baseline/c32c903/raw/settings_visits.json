@@ -1,0 +1,80 @@
+mem: total=5961, current=2527, peak=2527
+stack: 2688 out of 40000
+GC: total: 41536, used: 2224, free: 39312
+ No. of 1-blocks: 43, 2-blocks: 14, max blk sz: 12, max free sz: 2426
+{"low": null, "t_ms": 393949518, "status": "ok", "label": "workload:settings", "free": 39312, "stage": "interpreter", "delta": null}
+mem: total=23668, current=13390, peak=13454
+stack: 2688 out of 40000
+GC: total: 41536, used: 12000, free: 29536
+ No. of 1-blocks: 249, 2-blocks: 60, max blk sz: 30, max free sz: 1720
+{"t_ms": 393949522, "low": null, "status": "ok", "label": "workload:settings", "free": 29536, "stage": "graphics_fonts", "delta": 9776, "note": "simulated: stand-in display + frozen draw565 + sensor stubs; no hardware display-controller init"}
+mem: total=40605, current=23387, peak=23547
+stack: 2688 out of 40000
+GC: total: 41536, used: 21248, free: 20288
+ No. of 1-blocks: 476, 2-blocks: 86, max blk sz: 30, max free sz: 1179
+{"low": null, "t_ms": 393949525, "status": "ok", "label": "workload:settings", "free": 20288, "stage": "manager", "delta": 9248}
+mem: total=81183, current=34769, peak=35829
+stack: 2688 out of 40000
+GC: total: 41536, used: 27408, free: 14128
+ No. of 1-blocks: 642, 2-blocks: 103, max blk sz: 30, max free sz: 837
+{"low": null, "t_ms": 393949537, "status": "ok", "label": "workload:settings", "free": 14128, "stage": "registered_defaults", "delta": 6160}
+mem: total=89388, current=37275, peak=38351
+stack: 2688 out of 40000
+GC: total: 41536, used: 26240, free: 15296
+ No. of 1-blocks: 598, 2-blocks: 99, max blk sz: 30, max free sz: 711
+{"low": null, "t_ms": 393949540, "status": "ok", "label": "workload:settings", "free": 15296, "stage": "restored_settings", "delta": -1168}
+mem: total=106190, current=50961, peak=51293
+stack: 2688 out of 40000
+GC: total: 41536, used: 26336, free: 15200
+ No. of 1-blocks: 600, 2-blocks: 99, max blk sz: 30, max free sz: 711
+{"low": 720, "t_ms": 393949577, "status": "ok", "label": "workload:settings", "free": 15200, "stage": "first_face_draw", "delta": 96}
+mem: total=106353, current=51108, peak=51293
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 711
+{"low": null, "t_ms": 393949577, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit1:before", "delta": 32}
+mem: total=272679, current=184950, peak=185336
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 550
+{"low": null, "t_ms": 393949849, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit1:after", "delta": 0}
+mem: total=272822, current=185077, peak=185336
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 550
+{"low": null, "t_ms": 393949849, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit2:before", "delta": 0}
+mem: total=439148, current=318919, peak=319305
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 551
+{"low": null, "t_ms": 393950123, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit2:after", "delta": 0}
+mem: total=439293, current=319064, peak=319305
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 551
+{"low": null, "t_ms": 393950124, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit3:before", "delta": 0}
+mem: total=605621, current=452924, peak=453292
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 550
+{"low": null, "t_ms": 393950395, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit3:after", "delta": 0}
+mem: total=605766, current=453069, peak=453292
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 550
+{"low": null, "t_ms": 393950395, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit4:before", "delta": 0}
+mem: total=772094, current=586929, peak=587297
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 551
+{"low": null, "t_ms": 393950659, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit4:after", "delta": 0}
+mem: total=772237, current=587056, peak=587297
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 551
+{"low": null, "t_ms": 393950659, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit5:before", "delta": 0}
+mem: total=938667, current=720914, peak=721300
+stack: 2064 out of 40000
+GC: total: 41536, used: 26368, free: 15168
+ No. of 1-blocks: 600, 2-blocks: 100, max blk sz: 30, max free sz: 550
+{"low": null, "t_ms": 393950922, "status": "ok", "label": "workload:settings", "free": 15168, "stage": "settings:visit5:after", "delta": 0}

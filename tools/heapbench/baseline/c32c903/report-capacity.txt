@@ -1,0 +1,6 @@
+Set         Enabled Usable First failure                               Launch ms
+--------------------------------------------------------------------------------
+frozen           21     20 morse (MemoryError) [24 left]                   27-32
+uploaded          9      9 dual_clock (MemoryError) [38 left]              20-22
+Fixed test set: compare runs only, not a limit for a watch. Usable: also
+relaunched, and again after a restart. Ranges cover every repeat.
