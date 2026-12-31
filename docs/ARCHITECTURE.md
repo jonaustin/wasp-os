@@ -184,6 +184,27 @@ module strings and its icon are frozen constants, like the bytecode, so
 enabling, restoring and restarting an on-demand application imports nothing
 and retains only the entry. Emulator figures, like the table's.
 
+On-demand loading stop-point measurements (emulator, 32-bit MicroPython with
+the watch's 42.5 KB heap, 20 rounds of opening/closing Flashlight and About
+mixed with Settings, Software and Stopwatch):
+
+| Metric | Before (69d3029) | After (bb3e2a3) | Notes |
+|--------|------------------|-----------------|-------|
+| Idle heap (free after boot) | 14080 B | 15696 B | +1616 B; includes probe footprint |
+| Bytes per idle entry | 464 B (resident app) | 48 B (OnDemandEntry) | Measured with the same method |
+| Peak heap while loading | switch-only (no module load) | low-water sample | Stand-in samples on display writes; import/construction peak before first draw not captured |
+| Shared-code RAM | 0 B (no on-demand code) | boot-checkpoint difference | On-demand infrastructure cost |
+| Opening time (median) | switch-only | includes module load | Before is not like-for-like load latency |
+| Internal flash free | 4.9 KB | 3.4 KB | Default PineTime build |
+| Free heap stability | 0 B spread over 20 rounds | 0 B spread over 20 rounds | Both level off |
+| Largest free block stability | levels off | levels off | No fragmentation |
+
+Remaining references after 20 rounds: the launcher ring holds the
+OnDemandEntry instances for About and Flashlight, the loaded instances for
+Settings, Software and Stopwatch, and the watch face. No app modules remain
+in ``sys.modules``. The manager holds the current face. All references are
+expected and retained.
+
 Each row is *retained* bytes, not peak: free bytes before the load minus free
 bytes after it settles, so transient allocations are not counted. The stage
 view reports each checkpoint's *largest contiguous free GC run* (``Largest B``),
