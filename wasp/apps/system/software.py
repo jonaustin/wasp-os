@@ -60,12 +60,15 @@ class SoftwareApp():
         # checkboxes: see _bind_page()
         apps.sort(key=lambda app: app[1].lower())
 
-        # Get the initial state for the checkboxes, one byte for each app
+        # Get the initial state for the checkboxes, one byte for each app.
+        # An app that is not loaded is in the ring as an entry naming its
+        # class in CLASS, not as an instance of it.
         ticks = bytearray(len(apps))
         for i, (_, label) in enumerate(apps):
             label = label.replace(' ', '')
             for app in wasp.system.launcher_ring:
-                if type(app).__name__.startswith(label):
+                if (getattr(app, 'CLASS', None)
+                        or type(app).__name__).startswith(label):
                     ticks[i] = True
                     break
 
@@ -141,7 +144,8 @@ class SoftwareApp():
                         wasp.watch.vibrator.pulse()
                 else:
                     for app in wasp.system.launcher_ring:
-                        if type(app).__name__.startswith(label):
+                        if (getattr(app, 'CLASS', None)
+                                or type(app).__name__).startswith(label):
                             wasp.system.launcher_ring.remove(app)
                             break
                 self.ticks[self.page * 5 + row] = checkbox.state

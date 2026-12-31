@@ -6,15 +6,35 @@
 import gc
 import json
 import sys
+import types
 import weakref
 
 import pytest
 
 import appregistry
+import icons
 import wasp
 from apps.system.software import SoftwareApp
 
 SIX = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot')
+
+
+class ClosedEntry():
+    """A launcher ring entry for an application that is not loaded.
+
+    A stand-in for an on-demand entry: a small object that names its
+    class, rather than an instance of it.
+    """
+
+    def __init__(self, name, cls):
+        self.NAME = name
+        self.ICON = icons.clock
+        self.CLASS = cls
+
+
+def ring_class(app):
+    """The application a launcher ring entry stands for."""
+    return getattr(app, 'CLASS', None) or type(app).__name__
 
 
 def upload(root, name, body='pass'):
@@ -235,6 +255,78 @@ def test_an_upload_of_a_built_in_app_is_listed_once(flash, monkeypatch):
     assert shown(app) == [('Alarm', False)]
     tap(app, 'apps.user.alarm')
     assert type(wasp.system.launcher_ring[0]).__module__ == 'apps.user.alarm'
+
+
+def test_an_app_that_is_not_loaded_is_shown_ticked(flash):
+    """Software ticks an app whose entry is in the ring unloaded."""
+    upload(flash, 'good_upload')
+    wasp.system.launcher_ring.append(ClosedEntry('GoodUpload',
+                                                 'GoodUploadApp'))
+    app = opened()
+    assert shown(app) == [('GoodUpload', True)]
+
+
+def test_unticking_an_app_that_is_not_loaded_turns_it_off(flash):
+    upload(flash, 'good_upload')
+    entry = ClosedEntry('GoodUpload', 'GoodUploadApp')
+    wasp.system.launcher_ring.append(entry)
+    app = opened()
+    assert not tap(app, 'apps.good_upload').state
+    assert wasp.system.launcher_ring == []
+    app.background()
+    assert json.loads((flash / 'settings.json').read_text())['apps'] == []
+
+
+@pytest.fixture
+def bravo(monkeypatch):
+    """An importable apps.user.bravo, built in and off by default."""
+    module = types.ModuleType('apps.user.bravo')
+
+    class BravoApp():
+        NAME = 'Bravo'
+
+    module.BravoApp = BravoApp
+    # Set in sys.modules only: register() releases what it imported from
+    # its parent package, so there is no attribute to put back
+    monkeypatch.setitem(sys.modules, 'apps.user.bravo', module)
+    monkeypatch.setattr(appregistry, 'software_list',
+                        (('apps.user.bravo', 'Bravo'),))
+    return module
+
+
+def boot_with(flash, bravo, apps, monkeypatch):
+    """A boot restoring these settings, with one Bravo entry unloaded.
+
+    Returns (the system, the entry, the exceptions reported).
+    """
+    reported = []
+    monkeypatch.setattr(sys, 'print_exception',
+                        lambda e, *args: reported.append(e))
+    (flash / 'settings.json').write_text(json.dumps({'apps': apps}))
+    system = wasp.Manager()
+    system.register_defaults()
+    entry = ClosedEntry('Bravo', 'BravoApp')
+    system.launcher_ring.append(entry)
+    system._load_settings()
+    return system, entry, reported
+
+
+def test_a_saved_app_that_is_not_loaded_is_not_loaded_twice(flash, bravo,
+                                                            monkeypatch):
+    system, entry, reported = boot_with(
+        flash, bravo, ['apps.user.bravo.BravoApp'], monkeypatch)
+    # Kept as it is: no exception, and no second copy beside it
+    assert reported == []
+    assert [a for a in system.launcher_ring
+            if ring_class(a) == 'BravoApp'] == [entry]
+
+
+def test_an_app_left_off_loses_its_entry(flash, bravo, monkeypatch):
+    # The saved settings do not have it: the built-in sweep turns it off,
+    # entry and all
+    system, entry, reported = boot_with(flash, bravo, [], monkeypatch)
+    assert reported == []
+    assert entry not in system.launcher_ring
 
 
 def test_exit_saves_what_a_reboot_restores(flash, monkeypatch):
