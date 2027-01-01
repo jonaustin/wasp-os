@@ -86,8 +86,9 @@ memory wasp-os does not permit two applications to run simultaneously but
 because each application remembers its state when it is not running then it
 will appear to the user as though all applications are running all the time.
 The exception is an application that has opted in to on-demand loading: it is
-released when it closes and starts afresh each time it is opened, so it keeps
-no state between opens (see "Opting in to on-demand loading" below).
+released when it closes and a new instance is made each time it is opened, so
+it keeps only the state it asks wasp-os to save (see "Opting in to on-demand
+loading" below).
 
 For example, a stopwatch application should record the time that it was started
 and remember that start time, regardless of whether it is running or not so
@@ -168,8 +169,45 @@ opened; opening imports and constructs the application and calls
 class and the module, so the next open starts from a fresh instance.
 Everything the application needs must therefore be set up in
 :py:meth:`~.TemplateApp.foreground`, not in ``__init__`` or at module
-scope, and since there is no state saving yet, only applications with no
-state worth keeping should opt in for now.
+scope, except for the state described next.
+
+An application with something worth keeping says what to save and how to put
+it back, and never opens a file for it. This one counts taps, and carries on
+where it was after closing or a restart of the watch::
+
+    class TapsApp():
+        ON_DEMAND = True
+        NAME = 'Taps'
+        ICON = icons.app
+
+        def __init__(self):
+            self.taps = 0
+
+        def save_state(self):
+            return self.taps
+
+        def restore_state(self, state):
+            if isinstance(state, int):
+                self.taps = state
+
+* ``save_state()`` is called when the application closes, after
+  :py:meth:`~.TemplateApp.background`. It returns something small that JSON
+  can hold: numbers, strings, lists and dicts with string keys. A state of
+  more than 1024 characters as JSON is not saved. It is only written when it
+  changed, so return the same thing for the same state.
+* ``restore_state(state)`` is called after ``__init__`` and before
+  :py:meth:`~.TemplateApp.foreground`, and only if there is a state. Check the
+  value before using it.
+* If a new version of the application means something else by its state, set
+  ``STATE_VERSION = 2`` on the class, and so on (it is 1 if absent): a state
+  saved by another version is ignored.
+
+The state is not saved if the application crashes, or if the watch restarts
+while it is open. It is deleted if ``restore_state()`` or
+:py:meth:`~.TemplateApp.foreground` fails with it, other than for lack of
+memory, and at the first restart after the application is switched off or
+removed. An application that is not loaded on demand keeps its state in
+memory, and these methods are not called.
 
 Applications that must act while closed, or are always a swipe away,
 stay loaded and must not opt in: Alarm, Timer, Pomodoro, Stopwatch, Heart,

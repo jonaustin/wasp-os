@@ -154,9 +154,41 @@ it in front and shows no failure message, and the failed entry stays in the
 launcher ring for a retry. The display is unmuted on every path. An
 application is still released when its `background()` fails;
 `KeyboardInterrupt` and the watchdog's `Hang` are never
-swallowed and recovery does not feed the watchdog. The About application
-opts in and the default build creates one entry for it; Flashlight also
-carries the opt-in, but the checked-in `wasp.toml` does not enable it.
+swallowed and recovery does not feed the watchdog. About and Calculator opt
+in: the default build creates an entry for About, and for Calculator once it
+is switched on. Flashlight also carries the opt-in, but the checked-in
+`wasp.toml` does not include it.
+
+An on-demand application may keep its state over closing and restarts with
+`save_state()` and `restore_state()`; wasp-os owns the files. `switch()` saves
+after `background()` and restores between construction and `foreground()`.
+Each application has one file, `/flash/state/<module path>`, so two can never
+share one: JSON holding its `STATE_VERSION` and its state. The write goes to
+`state/tmp`, which is then renamed over the old file, so an interruption leaves
+the last good copy, and is skipped when the file already holds the same text. A
+failed save is recorded in `Manager.failures` and the application still
+closes. A missing, damaged or other-version file means a fresh start. A state
+that `restore_state()` or `foreground()` fails on is deleted, so that it cannot
+keep the application from opening; running out of memory is not held against
+it. A switch to `CrashApp` does not save, as the state may be what crashed.
+Files of applications that are no longer enabled, and a leftover `state/tmp`,
+are deleted at boot once the saved list of applications has been applied,
+however they were switched off; without a readable list nothing is deleted.
+
+Measured when this was added, with Calculator switched on and moved to
+on-demand loading (emulator, 32-bit MicroPython with the watch's heap):
+
+| Metric | Before (3a881c2) | After |
+|--------|------------------|-------|
+| Free after boot and settings | 16256 B | 16448 B |
+| Free with the manager loaded | 20304 B | 20160 B |
+| Allocated while saving 4 / 1000 characters | none | 256 / 1168 B |
+| Closing Calculator (median) | 34.0 ms | 34.9 ms |
+| Internal flash free, default PineTime build | 2976 B | 2048 B |
+
+Closing time is that of the emulator's file system: the watch's flash chip is
+slower. Free heap and its largest block were level over 30 rounds of changing,
+saving and closing.
 Everything else -- existing applications, watch faces, the quick ring,
 direct instances and custom `main.py` -- behaves as before.
 
@@ -172,7 +204,7 @@ saved settings and first watch face.
 | Application | Frozen | Uploaded `.mpy` | `.mpy` size |
 |-------------|--------|-----------------|-------------|
 | Terminal    | 640 B  | 1696 B          | 1716 B      |
-| Calculator  | 496 B  | 1952 B          | 1746 B      |
+| Calculator (before it loaded on demand) | 496 B | 1952 B | 1746 B |
 | Pixel Clock | 784 B  | 2656 B          | 2407 B      |
 
 A frozen application's bytecode lives in the image, not on the heap

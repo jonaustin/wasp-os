@@ -195,7 +195,9 @@ def test_settings_restored(system):
     assert(system.units == 'Imperial')
     assert(system.bluetooth is False)
     assert(type(system.quick_ring[0]).__name__ == label + 'App')
-    names = [type(app).__name__ for app in system.launcher_ring]
+    # Calculator loads on demand, so the ring holds its entry
+    names = [getattr(app, 'CLASS', None) or type(app).__name__
+             for app in system.launcher_ring]
     assert('CalculatorApp' in names)
     assert('AlarmApp' not in names)
     assert(system.get_setting('units') == 'Imperial')
