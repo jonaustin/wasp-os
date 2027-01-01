@@ -75,11 +75,14 @@ mean the extra free RAM cannot be counted as savings.
 The long press reached Bluetooth update mode both times. Immediately after
 `wasptool` restored the known-good firmware, Steps and its logger were still
 absent. After restoring the original settings and restarting, all seven apps
-and `StepLogger` were back. The cause is not established: the step-counter,
-accelerometer and logger code is the same in both builds, and of the paths
-that lose both only a failure while constructing Steps leaves the watch
-usable; `register()` reports it to the boot console, which the trial did not
-capture (`wasp/boards/simulator/test_steps_registration.py`). Actual step
+and `StepLogger` were back. The cause is not established. The committed
+step-counter, accelerometer and logger code is the same in both revisions, but
+the registration path changed and the trial builds carried uncommitted local
+edits. Any failure to load Steps that `register()` swallows, whether an
+import, a `MemoryError` or the accelerometer's reset, leaves the watch usable
+with both missing and is reported only to the boot console, which the trial
+did not capture; `wasp/boards/simulator/test_steps_registration.py`
+reproduces this with a failing accelerometer reset or resume. Actual step
 counting and continuity of the log were not verified.
 
 **Emulator only:** At first watch-face draw, free RAM and largest free block
