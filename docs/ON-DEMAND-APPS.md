@@ -91,6 +91,12 @@ if that was the cause, and a swallowed error can be read after the boot with
 `bd30bfc` (2027-01-01) had Steps and its logger and recorded no failure, so the
 cause is still unknown.
 
+Too little RAM is an unlikely cause (*emulator*, the 32-bit target booted with
+ever smaller heaps and the watch's face and apps): the saved face, About,
+Software and Settings all fail to load before Steps does, and only with some
+12 KB less than the watch has. In the trial those loaded and only Steps was
+missing. That leaves the accelerometer as the likelier cause, not a proven one.
+
 **Emulator only:** At first watch-face draw, free RAM and largest free block
 were 12,048 B and 10,320 B before, versus 15,504 B and 9,760 B on the trial
 build. Both measures held steady at the end of each of 20 rounds per build.
