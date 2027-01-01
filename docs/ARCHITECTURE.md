@@ -107,6 +107,11 @@ stays as long as that application does: such imports are not evicted, so
 itself is registered. Uploaded applications import as top-level modules and
 have no parent package to release.
 
+An application that fails to load at boot is skipped, so the watch still
+starts. The error goes to a console nobody sees, so `Manager.failures` keeps
+its type and arguments until the next restart. Steps also records there the
+first error of an accelerometer that failed and then worked on another try.
+
 A path listed in `appregistry.on_demand_list`, unless requested as a
 quick-ring application or watch face, does not take this path at all:
 `register()` puts an `OnDemandEntry` in the launcher ring without importing

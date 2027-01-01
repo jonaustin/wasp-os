@@ -53,6 +53,8 @@ def describe(system):
         'logger': None if steps is None else
                   '{}.{}'.format(type(steps).__module__, type(steps).__name__),
         'reported': list(reported),
+        'failures': {k: [v[0], str(v[1])]
+                     for k, v in system.failures.items()},
     }
 
 def finish(payload):
@@ -75,6 +77,20 @@ def injected(*args):
     raise OSError(5, 'injected: accel.{method} failed')
 wasp.watch.accel.{method} = injected
 '''.format(method=method) + HEALTHY
+
+
+def recovering(method, error, failures):
+    """A boot where ``method`` fails ``failures`` times, then works."""
+    return '''
+left = [{failures}]
+real = wasp.watch.accel.{method}
+def injected(*args):
+    if left[0]:
+        left[0] -= 1
+        raise {error}
+    return real(*args)
+wasp.watch.accel.{method} = injected
+'''.format(method=method, error=error, failures=failures) + HEALTHY
 
 
 TWO_MANAGERS = '''
@@ -141,6 +157,25 @@ def test_healthy_boot_registers_steps_and_a_logger(tmp_path):
     assert 'Steps' in result['quick_ring']
     assert result['logger'] == 'steplogger.StepLogger'
     assert result['reported'] == []
+    assert result['failures'] == {}
+
+
+@pytest.mark.parametrize('failures', [1, 2])
+@pytest.mark.parametrize('method, error', [
+    ('reset', "ValueError('config stream error')"),
+    ('reset', "ValueError('comms failure')"),
+    ('resume', "OSError(5)"),
+])
+def test_a_passing_sensor_failure_keeps_steps(tmp_path, method, error,
+                                              failures):
+    result = boot(tmp_path, recovering(method, error, failures))
+
+    assert 'Steps' in result['quick_ring']
+    assert result['logger'] == 'steplogger.StepLogger'
+    assert result['reported'] == []
+    # It recovered, but the error can still be read afterwards
+    assert list(result['failures']) == ['Steps']
+    assert result['failures']['Steps'][0] == error.split('(')[0]
 
 
 @pytest.mark.parametrize('method', ['reset', 'resume'])
@@ -155,6 +190,10 @@ def test_a_sensor_failure_drops_steps_and_the_logger(tmp_path, method):
     # and the rest of the apps still register: a usable watch.
     assert [r.split(':')[0] for r in result['reported']] == ['OSError']
     assert 'injected: accel.' + method in result['reported'][0]
+    # and kept, as nobody sees the console of a watch that is booting
+    kept = result['failures']['apps.system.step_counter.StepCounterApp']
+    assert kept[0] == 'OSError'
+    assert 'injected: accel.' + method in kept[1]
     assert 'SettingsApp' in result['launcher_ring']
     assert 'SoftwareApp' in result['launcher_ring']
 

@@ -85,6 +85,11 @@ did not capture; `wasp/boards/simulator/test_steps_registration.py`
 reproduces this with a failing accelerometer reset or resume. Actual step
 counting and continuity of the log were not verified.
 
+Since then Steps tries the accelerometer up to three times, which helps only
+if that was the cause, and a swallowed error can be read after the boot with
+`wasptool eval "print(wasp.system.failures)"`. Neither has been tried on the
+watch.
+
 **Emulator only:** At first watch-face draw, free RAM and largest free block
 were 12,048 B and 10,320 B before, versus 15,504 B and 9,760 B on the trial
 build. Both measures held steady at the end of each of 20 rounds per build.

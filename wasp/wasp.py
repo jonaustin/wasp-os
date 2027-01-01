@@ -227,6 +227,7 @@ class Manager():
         self.blank_after = 15
 
         self._alarms = []
+        self.failures = {}
         self._settings = {}
         self._brightness = 2
         self._notifylevel = 2
@@ -289,6 +290,21 @@ class Manager():
         self.register('apps.system.software.SoftwareApp', no_except=True)
         self.register('apps.system.about.AboutApp', no_except=True)
 
+    def note_failure(self, name, e):
+        """Keep an error that is otherwise only printed on the console.
+
+        The watch has no console at boot, so this is how to find out later
+        why an application is missing: ``failures`` maps what failed to the
+        type and arguments of its latest error.
+
+        :param str name: The application's path, or its name
+        :param Exception e: The error
+        """
+        try:
+            self.failures[name] = (type(e).__name__, e.args)
+        except MemoryError:
+            pass
+
     def register(self, app, quick_ring=False, watch_face=False, no_except=False):
         """Register an application with the system.
 
@@ -310,6 +326,7 @@ class Manager():
         module and class are loaded only when the entry is opened.
         """
         if isinstance(app, str):
+            path = app
             try:
                 if not quick_ring and not watch_face:
                     if self._register_on_demand(app):
@@ -321,6 +338,7 @@ class Manager():
                 # a chance
                 app = None
                 gc.collect()
+                self.note_failure(path, e)
                 if not no_except:
                     raise
                 sys.print_exception(e)

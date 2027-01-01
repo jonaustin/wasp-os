@@ -47,12 +47,29 @@ class StepCounterApp():
     ICON = icons.app
 
     def __init__(self):
-        watch.accel.reset()
-        watch.accel.resume(self._today())
+        self._start_sensor()
         self._scroll = wasp.widgets.ScrollIndicator()
         self._wake = 0
         # Reset at midnight even if the app is never opened
         self.background()
+
+    def _start_sensor(self):
+        """Set the sensor up, trying again if it does not answer properly.
+
+        Its set-up is a long upload, and one bad transfer spoils all of it.
+        Without another try that costs the step count until the next restart.
+        """
+        for attempt in range(3):
+            try:
+                watch.accel.reset()
+                watch.accel.resume(self._today())
+                return
+            except (OSError, ValueError) as e:
+                if attempt == 2:
+                    raise
+                if attempt == 0:
+                    wasp.system.note_failure(self.NAME, e)
+                time.sleep(0.1)
 
     @staticmethod
     def _today():
