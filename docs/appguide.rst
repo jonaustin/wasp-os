@@ -191,7 +191,8 @@ where it was after closing or a restart of the watch::
                 self.taps = state
 
 * ``save_state()`` is called when the application closes, after
-  :py:meth:`~.TemplateApp.background`. It returns something small that JSON
+  :py:meth:`~.TemplateApp.background` (or during it, if ``background()``
+  itself switches to another application). It returns something small that JSON
   can hold: numbers, strings, lists and dicts with string keys. A state of
   more than 1024 characters as JSON is not saved. It is only written when it
   changed, so return the same thing for the same state.

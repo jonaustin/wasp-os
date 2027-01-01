@@ -161,7 +161,7 @@ is switched on. Flashlight also carries the opt-in, but the checked-in
 
 An on-demand application may keep its state over closing and restarts with
 `save_state()` and `restore_state()`; wasp-os owns the files. `switch()` saves
-after `background()` and restores between construction and `foreground()`.
+after `background()`, or when `background()` itself switches, and restores between construction and `foreground()`.
 Each application has one file, `/flash/state/<module path>`, so two can never
 share one: JSON holding its `STATE_VERSION` and its state. The write goes to
 `state/tmp`, which is then renamed over the old file, so an interruption leaves
@@ -182,7 +182,7 @@ on-demand loading (emulator, 32-bit MicroPython with the watch's heap):
 |--------|------------------|-------|
 | Free after boot and settings | 16256 B | 16448 B |
 | Free with the manager loaded | 20304 B | 20160 B |
-| Allocated while saving 4 / 1000 characters | none | 256 / 1168 B |
+| Peak (at most) while saving 4 / 1000 characters, none retained | none | 256 / 1168 B |
 | Closing Calculator (median) | 34.0 ms | 34.9 ms |
 | Internal flash free, default PineTime build | 2976 B | 2048 B |
 

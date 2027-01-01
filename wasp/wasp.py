@@ -241,7 +241,7 @@ def _save_state(app, path):
         text = json.dumps([getattr(app, 'STATE_VERSION', 1),
                            app.save_state()])
         if len(text) > _STATE_MAX:
-            raise ValueError('state too long')
+            raise ValueError('state too big')
         if _read_state(path) == text:
             return
         try:
@@ -721,6 +721,8 @@ class Manager():
                     instance = None
                     instance = _load_app(app.MODULE)
             except Exception as e:
+                # It may have been built before the heap ran out
+                instance = None
                 if _is_hang(e):
                     gc.collect()
                     raise

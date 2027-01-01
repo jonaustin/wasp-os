@@ -263,7 +263,7 @@ def test_power_lost_before_and_after_the_rename(system):
 def test_a_state_over_the_limit_is_not_saved(system):
     use(system, 'good')
     use(system, 'x' * wasp._STATE_MAX)
-    assert system.failures[0][1].endswith('state too long')
+    assert system.failures[0][1].endswith('state too big')
     assert opened(system) == 'good'
     fits = 'x' * (wasp._STATE_MAX - len('[1, ""]'))
     use(system, fits)
