@@ -2,8 +2,7 @@
 
 This explains why wasp-os is moving to loading applications when they are
 opened, what that improves on a PineTime, and what it will not do. The work is
-tracked in the `wasp-os-yvm` epic, which holds the status and the tickets. Until
-that work lands, "after" below describes the goal, not how the watch behaves.
+tracked in the `wasp-os-yvm` epic, which holds the status and the tickets.
 
 **Which numbers to trust:** *watch* is a reading from a real PineTime,
 *emulator* is a measurement from `tools/heapbench`, and *estimate* is neither.
@@ -47,12 +46,44 @@ The whole watch:
 | Adding an ordinary application | Often worth a flash     | Upload it                   |
 | Closing an application       | Its place is lost on restart | Its place can be saved   |
 
-"Before" RAM for Snake is from the emulator. Everything under "after", and the
-count of extra uploads, is an estimate until it is measured.
+In these two examples, Snake's "before" RAM comes from the emulator. The
+"after" figures and extra upload counts are estimates. The 2026-12-30 *watch*
+reading in [Architecture](ARCHITECTURE.md) (12,160 B free, 7,392 B largest
+block) predates the trial and is not its baseline.
 
-The real starting point is a *watch* reading from 2026-12-30: 12,160 B free, of
-which the largest single piece was 7,392 B. The details, and how to repeat it,
-are in [Architecture](ARCHITECTURE.md).
+## First watch trial failed (wasp-os-yvm.13)
+
+**Watch:** Steps and its logger were missing, so the trial stopped before
+opening-time measurements, repeated launches or daily use. “After” means the
+trial firmware, not the rollback.
+
+```text
+Measure        | Before        | After           | After 2-3 days
+Free after GC  | 11,568 B      | 15,344 B        | Not measured
+Largest block  | 7,392 B       | 7,392 B         | Not measured
+Loaded apps    | 7 resident    | 5 + 2 entries   | Not measured
+Steps          | Present       | Missing         | Not tested
+Long press     | PineDFU       | PineDFU         | Not tested
+Opening time   | Not timed     | Not timed       | Not tested
+20 rounds      | Not run       | Not run         | Not tested
+```
+
+About and Torch (Flashlight) were launcher entries with neither app loaded.
+The missing Steps app and different uptimes (34 hours versus a fresh boot)
+mean the extra free RAM cannot be counted as savings.
+
+The long press reached Bluetooth update mode both times. Immediately after
+`wasptool` restored the known-good firmware, Steps and its logger were still
+absent. After restoring the original settings and restarting, all seven apps
+and `StepLogger` were back. The cause is unknown. Actual step counting and
+continuity of the log were not verified.
+
+**Emulator only:** At first watch-face draw, free RAM and largest free block
+were 12,048 B and 10,320 B before, versus 15,504 B and 9,760 B on the trial
+build. Both measures held steady at the end of each of 20 rounds per build.
+The emulator used stand-in drivers and lacked the original watch build's
+local edits. It cannot establish watch speed or dependability. `wasp-os-yvm.12`,
+`wasp-os-yvm.9` and rollout remain on hold.
 
 ## What stays loaded
 
