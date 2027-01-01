@@ -227,7 +227,7 @@ class Manager():
         self.blank_after = 15
 
         self._alarms = []
-        self.failures = {}
+        self.failures = []
         self._settings = {}
         self._brightness = 2
         self._notifylevel = 2
@@ -294,15 +294,29 @@ class Manager():
         """Keep an error that is otherwise only printed on the console.
 
         The watch has no console at boot, so this is how to find out later
-        why an application is missing: ``failures`` maps what failed to the
-        type and arguments of its latest error.
+        why an application is missing: ``failures`` lists what failed with
+        the text of its latest error, for the last eight things that did.
+
+        Only short text is kept: the error's own arguments could hold on to
+        the application that failed, and the heap has no room for that.
+        Nothing raised here gets out, as that would stop the boot.
 
         :param str name: The application's path, or its name
         :param Exception e: The error
         """
         try:
-            self.failures[name] = (type(e).__name__, e.args)
-        except MemoryError:
+            text = type(e).__name__
+            for arg in e.args[:3]:
+                if isinstance(arg, str):
+                    text += ' ' + arg[:60]
+                elif isinstance(arg, int):
+                    text += ' ' + str(arg)
+                else:
+                    text += ' ' + type(arg).__name__
+            kept = [f for f in self.failures if f[0] != name][-7:]
+            kept.append((name, text[:80]))
+            self.failures = kept
+        except Exception:
             pass
 
     def register(self, app, quick_ring=False, watch_face=False, no_except=False):
@@ -349,7 +363,14 @@ class Manager():
         # More usefully it allows other apps to detect the presence/absence
         # of a working step counter by looking at wasp.system.steps .
         if isinstance(app, StepCounterApp):
-            self.steps = steplogger.StepLogger(self)
+            try:
+                self.steps = steplogger.StepLogger(self)
+            except Exception as e:
+                # Steps still counts without its log
+                self.note_failure('StepLogger', e)
+                if not no_except:
+                    raise
+                sys.print_exception(e)
 
         if watch_face:
             self.quick_ring[0] = app

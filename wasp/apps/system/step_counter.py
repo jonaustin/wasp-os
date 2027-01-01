@@ -172,7 +172,9 @@ class StepCounterApp():
         draw.string('{:02d}-{:02d}'.format(walltime[2], walltime[1]), 0, 0)
 
         # Get the iterable step date for the currently selected date
-        data = wasp.system.steps.data(then)
+        # (there is no logger if it failed to start)
+        logger = getattr(wasp.system, 'steps', None)
+        data = logger.data(then) if logger else None
 
         # Bail if there is no data
         if not data:

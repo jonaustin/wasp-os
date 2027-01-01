@@ -53,8 +53,7 @@ def describe(system):
         'logger': None if steps is None else
                   '{}.{}'.format(type(steps).__module__, type(steps).__name__),
         'reported': list(reported),
-        'failures': {k: [v[0], str(v[1])]
-                     for k, v in system.failures.items()},
+        'failures': dict(system.failures),
     }
 
 def finish(payload):
@@ -103,7 +102,7 @@ second.register_defaults()
 finish({'first': describe(first), 'second': describe(second)})
 '''
 
-# StepLogger() runs inside register() but outside the no_except guard.
+# The sensor is set up, but reading the count fails as StepLogger() starts.
 NO_COUNT = '''
 class SensorWithoutCount:
     def reset(self):
@@ -126,6 +125,13 @@ except Exception as e:
     raised = '{}: {}'.format(type(e).__name__, e)
 result = describe(system)
 result['raised'] = raised
+# Swipe to a graph: there is no logger to take it from
+from unittest import mock
+app = [a for a in system.quick_ring if a.NAME == 'Steps'][0]
+app._page = 0
+with mock.patch.object(wasp.watch.drawable, 'string') as string:
+    app._draw()
+result['graph'] = [c[0][0] for c in string.call_args_list]
 finish(result)
 '''
 
@@ -175,7 +181,7 @@ def test_a_passing_sensor_failure_keeps_steps(tmp_path, method, error,
     assert result['reported'] == []
     # It recovered, but the error can still be read afterwards
     assert list(result['failures']) == ['Steps']
-    assert result['failures']['Steps'][0] == error.split('(')[0]
+    assert result['failures']['Steps'].split()[0] == error.split('(')[0]
 
 
 @pytest.mark.parametrize('method', ['reset', 'resume'])
@@ -192,8 +198,7 @@ def test_a_sensor_failure_drops_steps_and_the_logger(tmp_path, method):
     assert 'injected: accel.' + method in result['reported'][0]
     # and kept, as nobody sees the console of a watch that is booting
     kept = result['failures']['apps.system.step_counter.StepCounterApp']
-    assert kept[0] == 'OSError'
-    assert 'injected: accel.' + method in kept[1]
+    assert kept == 'OSError 5 injected: accel.{} failed'.format(method)
     assert 'SettingsApp' in result['launcher_ring']
     assert 'SoftwareApp' in result['launcher_ring']
 
@@ -215,18 +220,67 @@ def test_a_second_manager_in_one_process_keeps_steps_but_no_logger(tmp_path):
     assert result['second']['reported'] == []
 
 
-def test_a_logger_start_failure_stops_the_registration(tmp_path):
-    """A failing StepLogger is not hidden by no_except.
-
-    The exception leaves register_defaults(), so on the watch it would
-    leave main.py rather than show a running watch with Steps missing.
-    """
+def test_a_logger_start_failure_keeps_steps_and_the_boot(tmp_path):
     result = boot(tmp_path, NO_COUNT)
 
-    assert result['raised'].startswith('OSError')
-    assert 'injected: accel.steps' in result['raised']
-    assert 'Steps' not in result['quick_ring']
+    assert result['raised'] is None
+    assert 'Steps' in result['quick_ring']
     assert result['logger'] is None
-    assert result['reported'] == []
-    # Nothing after the step counter was registered
-    assert 'SettingsApp' not in result['launcher_ring']
+    assert result['failures'] == {
+        'StepLogger': 'OSError 5 injected: accel.steps failed'}
+    assert len(result['reported']) == 1
+    # Everything after the step counter was registered too
+    assert 'SettingsApp' in result['launcher_ring']
+    assert 'AboutApp' in result['launcher_ring']
+    assert 'No data' in result['graph']
+
+
+RECORDS = '''
+import gc, types, weakref
+
+refs = []
+class Broken:
+    def __init__(self):
+        refs.append(weakref.ref(self))
+        raise ValueError(self, 'x' * 5000)
+
+class BadArgs(Exception):
+    @property
+    def args(self):
+        raise RuntimeError('args failed')
+
+class Awkward:
+    def __init__(self):
+        raise BadArgs()
+
+system = wasp.Manager()
+wasp.system = system
+def fail(name, cls):
+    module = types.ModuleType(name)
+    module.App = cls
+    sys.modules[name] = module
+    system.register(name + '.App', no_except=True)
+
+sys.print_exception = lambda e, *args: None
+for i in range(12):
+    fail('bad{}'.format(i), Broken)
+fail('bad5', Broken)
+fail('awkward', Awkward)
+gc.collect()
+finish({'failures': system.failures,
+        'alive': sum(r() is not None for r in refs), 'made': len(refs)})
+'''
+
+
+def test_kept_errors_are_few_short_and_hold_no_application(tmp_path):
+    """Nor does an error that cannot be read stop the registration."""
+    result = boot(tmp_path, RECORDS)
+
+    assert result['made'] == 13
+    assert result['alive'] == 0
+    # The last eight, with a repeated failure listed once, as the latest
+    assert [f[0] for f in result['failures']] == [
+        'bad{}.App'.format(i) for i in (4, 6, 7, 8, 9, 10, 11, 5)]
+    for _, text in result['failures']:
+        assert text.startswith('ValueError Broken xxx')
+        assert len(text) <= 80
