@@ -109,8 +109,11 @@ have no parent package to release.
 
 An application that fails to load at boot is skipped, so the watch still
 starts. The error goes to a console nobody sees, so `Manager.failures` keeps
-its type and arguments until the next restart. Steps also records there the
-first error of an accelerometer that failed and then worked on another try.
+it until the next restart: short text only, for the last eight failures, as an
+error's own arguments could keep a failed application in RAM. Steps also
+records there the first error of an accelerometer that failed and then worked
+on another try. If only the step logger fails to start, Steps stays, without
+its graphs.
 
 A path listed in `appregistry.on_demand_list`, unless requested as a
 quick-ring application or watch face, does not take this path at all:
