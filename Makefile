@@ -166,7 +166,8 @@ APPS_MPY=$(APPS_PY:%.py=%.mpy)
 .PHONY: apps
 apps: $(APPS_MPY)
 
-docs: wasp/boards/manifest_user_apps.py wasp/version.py
+# The manual covers faces that need others to be built in
+docs: test-apps wasp/version.py
 	$(RM) -rf docs/build/html/*
 	$(MAKE) -C docs html
 	touch docs/build/html/.nojekyll

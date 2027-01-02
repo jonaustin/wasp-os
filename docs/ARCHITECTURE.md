@@ -59,7 +59,7 @@ between them using the faces app.
 
 The checked-in `wasp.toml` is the owner's selection: Terminal is the only watch
 face, and there is no Faces app, which leaves internal flash for features. The
-tests and `heapbench` use `wasp/boards/simulator/wasp.toml`, which has more of
+tests, `heapbench` and the manual use `wasp/boards/simulator/wasp.toml`, which has more of
 both, so "default build" in the measurements below means that larger selection.
 
 ## Memory, storage, and module loading
