@@ -99,10 +99,11 @@ jobs:
     - name: Fetch the MicroPython WebAssembly build
       id:   fetch-micropython-wasm
       run:  |
-          npm pack @micropython/micropython-webassembly-pyscript@1.29.0-6
+          # npm pack prints the tarball's name; a scoped package's name
+          # carries the scope prefix, so never guess it.
+          tarball=$(npm pack @micropython/micropython-webassembly-pyscript@1.29.0-6)
           mkdir -p micropython-wasm
-          tar -xzf micropython-webassembly-pyscript-*.tgz \
-              -C micropython-wasm --strip-components=1 \
+          tar -xzf "$tarball" -C micropython-wasm --strip-components=1 \
               package/micropython.mjs package/micropython.wasm
 
     - name: Build the browser simulator with the wasm build
