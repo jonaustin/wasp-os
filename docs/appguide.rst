@@ -112,7 +112,7 @@ If an application does not support sleeping then it can simply not implement
 In this case the system manager will automatically return to the default
 application, typically the main clock face.
 
-An application that opts in to on-demand loading with ``ON_DEMAND = True`` is
+An application that opts in to on-demand loading is
 released when the watch sleeps whatever :py:meth:`~.TemplateApp.sleep` would
 return.  The manager switches to the default application and frees the
 application, as it does for any other switch away, so its ``sleep()`` is not
@@ -138,7 +138,8 @@ Opting in to on-demand loading
 
 An application that is only useful while it is open can opt in to
 on-demand loading, so that while it is closed the launcher holds only its
-name and icon and none of its module and objects stay in memory. It takes
+name and icon rather than a live instance. For an upload use the explicit
+``app push --on-demand`` option below. For a built-in application, add
 one line on the application class::
 
     import icons
@@ -173,22 +174,49 @@ scope, except for the state described next.
 
 An application with something worth keeping says what to save and how to put
 it back, and never opens a file for it. This one counts taps, and carries on
-where it was after closing or a restart of the watch::
+where it was after closing or a restart of the watch. Save as ``taps.py``::
 
-    class TapsApp():
-        ON_DEMAND = True
+    import wasp
+    import icons
+
+    class TapsApp:
         NAME = 'Taps'
         ICON = icons.app
+        STATE_VERSION = 1
 
         def __init__(self):
-            self.taps = 0
+            self.count = 0
+
+        def foreground(self):
+            wasp.watch.drawable.fill()
+            wasp.watch.drawable.string(str(self.count), 0, 100, 240)
+            wasp.system.request_event(wasp.EventMask.TOUCH)
+
+        def touch(self, event):
+            self.count += 1
+            self.foreground()
 
         def save_state(self):
-            return self.taps
+            return self.count
 
-        def restore_state(self, state):
-            if isinstance(state, int):
-                self.taps = state
+        def restore_state(self, count):
+            if isinstance(count, int):
+                self.count = count
+
+On firmware supporting on-demand uploads, no new build is needed:
+
+.. code-block:: sh
+
+    wasptool app push taps.py --on-demand Taps app
+    wasptool app list
+
+Tap Taps, tap twice, return home, then reopen. Expect 2, including after
+closing and restarting. The option asserts that a fresh instance is safe;
+``ON_DEMAND`` in the file alone does not opt in an upload. Push the original
+source again without the option to keep it resident instead. Prefer the
+default compiled ``.mpy``: ``--source`` stores ``.py``, which compiles in
+RAM on every opening. Older firmware ignores the record and loads eagerly;
+it won't call these hooks.
 
 * ``save_state()`` is called when the application closes, after
   :py:meth:`~.TemplateApp.background` (or during it, if ``background()``

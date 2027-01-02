@@ -383,8 +383,9 @@ async def cmd_app_switch(args):
 
 async def cmd_app(args):
     if args.action == 'push':
-        name, data, mpy_version = apps.read_and_compile(args.file,
-                                                        args.mpy_cross)
+        name, data, mpy_version = apps.read_and_compile(
+            args.file, args.mpy_cross, args.source)
+        ext = 'py' if args.source else 'mpy'
         is_face = apps.type_of(args.file, args.face, args.app)
         async with session(args) as repl:
             if mpy_version is not None:
@@ -392,7 +393,8 @@ async def cmd_app(args):
                 apps.check_version(mpy_version, release)
             result = await apps.push(
                 repl, data, name, is_face,
-                progress_bar(f'{args.file} -> apps/{name}.mpy'))
+                progress_bar(f'{args.file} -> apps/{name}.{ext}'),
+                source=args.source, on_demand=args.on_demand)
         print(result)
         return
     if args.action == 'switch':
@@ -803,6 +805,10 @@ def parser():
                    help='it is a watch face, not an app')
     a.add_argument('--app', action='store_true',
                    help='it is an app, not a watch face')
+    a.add_argument('--on-demand', nargs=2, metavar=('NAME', 'ICON'),
+                   help='restart-safe app: launcher name and shared icon')
+    a.add_argument('--source', action='store_true',
+                   help='send .py source instead of compiling it')
     a.add_argument('--mpy-cross', metavar='PATH',
                    help='the mpy-cross to compile with (default: the one '
                         'built in this repository, or one on the PATH)')

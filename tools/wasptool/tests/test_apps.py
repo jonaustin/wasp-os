@@ -487,6 +487,64 @@ def test_push_app(watch, tmp_path, capsys):
     assert [a.NAME for a in watch.system.launcher_ring] == ['Snake']
 
 
+def test_on_demand_cli_on_old_firmware(watch, tmp_path, capsys):
+    src = tmp_path / 'taps.py'
+    body = b'class TapsApp:\n    NAME = "Taps"\n'
+    src.write_bytes(body)
+    args = ('app', 'push', str(src), '--on-demand', 'Taps', 'app')
+    assert watch.run(*args, '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    assert capsys.readouterr().out == 'apps/taps.mpy is on\n'
+    assert watch.system.launcher_ring[0].NAME == 'Taps'
+    assert watch.run(*args, '--source') == 0
+    assert capsys.readouterr().out == 'apps/taps.py is on\n'
+    assert not (tmp_path / 'apps/taps.mpy').exists()
+    assert (tmp_path / 'apps/taps.py').read_bytes() == apps.tagged(
+        body, 'taps', 'py', 'Taps', 'app')
+    assert watch.run('app', 'off', 'taps') == 0
+    assert watch.run('app', 'on', 'taps') == 0
+    assert watch.run('app', 'rm', 'taps') == 0
+    assert not list((tmp_path / 'apps').iterdir())
+
+
+@pytest.mark.parametrize('stem,extra', [('timer', []), ('paper', ['--face']),
+                                        ('clock', []), ('heart', [])])
+def test_resident_uploads_rejected(watch, tmp_path, stem, extra):
+    src = tmp_path / (stem + '.mpy')
+    src.write_bytes(b'untouched')
+    assert watch.run('app', 'push', str(src), '--on-demand', 'Test', 'app',
+                     *extra) == 1
+    assert not list((tmp_path / 'apps').iterdir())
+    assert not watch.system._settings
+
+
+@pytest.mark.parametrize('failure', ['short', 'rename', 'collision'])
+def test_incomplete_push(watch, tmp_path, monkeypatch, failure):
+    src = tmp_path / 'taps.mpy'
+    src.write_bytes(b'new code')
+    dest = tmp_path / 'apps/taps.mpy'
+    dest.write_bytes(b'last good')
+    watch.system.save_settings(apps=['apps.taps.TapsApp'], units='metric')
+    settings = (tmp_path / 'settings.json').read_bytes()
+    unrelated = tmp_path / 'apps/.push-other'
+    unrelated.write_bytes(b'mine')
+    if failure == 'short':
+        async def short(repl, data, path, progress):
+            with open(path, 'wb') as f:
+                f.write(data[:-1])
+        monkeypatch.setattr(apps.watch, 'push', short)
+    elif failure == 'rename':
+        def fail(*args):
+            raise OSError(28, 'full')
+        monkeypatch.setattr(apps.os, 'rename', fail)
+    else:
+        monkeypatch.setattr(apps.secrets, 'token_hex', lambda n: 'other')
+    assert watch.run('app', 'push', str(src), '--on-demand', 'Taps', 'app') == 1
+    assert (tmp_path / 'settings.json').read_bytes() == settings
+    assert dest.read_bytes() == b'last good'
+    assert unrelated.read_bytes() == b'mine'
+    assert set(dest.parent.iterdir()) == {unrelated, dest}
+
+
 def test_push_face(watch, tmp_path):
     src = tmp_path / 'watch_faces' / 'terminal.py'
     src.parent.mkdir()

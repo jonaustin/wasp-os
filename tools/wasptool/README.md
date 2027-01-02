@@ -43,6 +43,7 @@ wasptool gallery add photo.jpg      # put an image in the Gallery app, cropped t
 wasptool gallery                    # the images ("remove NAME" takes one out)
 wasptool app                        # the apps and watch faces, built in or uploaded
 wasptool app push myapp.py          # compile, upload and turn on an app or a face
+wasptool app push taps.py --on-demand Taps app  # the same, loaded only while open
 wasptool app switch                 # use built-in versions of matching uploads and delete the uploads
 wasptool push apps/snake.py         # copy a file to the watch
 wasptool pull alarms.txt            # and back
@@ -80,6 +81,39 @@ and shows what it is using. It asks first unless `--yes` is given. `tools/firmwa
 runs it after an install. An app the firmware keeps unloaded while it is closed
 is listed, turned on and turned off correctly only by this version of wasptool
 or later.
+
+An application that is only useful while it is open can be loaded when
+opened and released when closed, so the watch keeps only its name and icon
+for it in between:
+
+```sh
+wasptool app push taps.py --on-demand Taps app
+apps/taps.mpy is on
+wasptool app list
+NAME            TYPE   SOURCE      STATE
+alarm           app    built in    off
+calculator      app    built in    off
+clock           face   built in    off
+taps            app    uploaded    on
+week_clock      face   built in    on
+
+RAM free: 18.4 KB
+```
+
+`NAME` is the launcher label (1-12 letters, digits or spaces) and `ICON` one
+of the shared icons `app`, `about`, `software`, `settings`, `torch` or
+`calc`. The option is your assertion that a fresh instance is safe: the
+application must set everything up in `foreground()` and keep its place
+with `save_state()` and `restore_state()` (see the application guide).
+Watch faces, and Alarm, Timer, Pomodoro, Stopwatch, Heart and Steps, are
+refused. The opt-in is a short record on the last line of
+`apps/taps.mpy`, so nothing else can be left behind: a later push without
+`--on-demand`, from this or an older wasptool, replaces the file and the
+application stays loaded again; firmware without on-demand uploads ignores
+the record and loads the application as before. `--source` sends the `.py`
+as it is instead of compiling it; MicroPython then compiles it in RAM at
+every opening, so prefer the default `.mpy`. An interrupted push leaves the
+previous file in place.
 
 The compiler is looked for at `--mpy-cross`, then in this repository's
 `micropython/mpy-cross/build`, then on your `PATH`. An uploaded app that is

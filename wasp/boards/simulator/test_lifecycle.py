@@ -138,6 +138,9 @@ def start_watch(monkeypatch, tmp_path, autoload_list=None, settings=None):
     # register()'s upload fallback imports the stripped module name
     monkeypatch.syspath_prepend(str(uploads))
 
+    # Each read advances the simulator's charging cycle. A previous test
+    # must not put this watch on the charger and prevent it sleeping.
+    monkeypatch.setattr(wasp.watch, 'battery', wasp.watch.Battery())
     monkeypatch.setattr(wasp.watch, 'rtc', FakeRTC(EPOCH))
     monkeypatch.setattr(wasp.watch, 'accel', FakeAccelerometer())
 
