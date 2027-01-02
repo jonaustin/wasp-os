@@ -52,9 +52,17 @@ class Accel():
     def reset(self):
         pass
 
+class Battery():
+    def power(self):
+        return False
+
+    def charging(self):
+        return False
+
 class Pin():
     def value(v=None):
         pass
 
 accel = Accel()
+battery = Battery()
 button = Pin()

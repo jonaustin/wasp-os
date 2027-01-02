@@ -310,7 +310,10 @@ class Manager():
             self._nfylevels = [0, 40, 80]
         self._nfylev_ms = self._nfylevels[self._notifylevel - 1]
         self._button = PinHandler(watch.button)
-        self._charging = True
+        self._powered = watch.battery.power()
+        self._buzzed = self._powered
+        self._power_at = None
+        self._charging = watch.battery.charging()
         self._battery_at = 60
         self._battery_low = False
         self._scheduled = False
@@ -1028,6 +1031,28 @@ class Manager():
                 alarms.remove(head)
                 head[1]()
 
+        power_changed = False
+        if update:
+            power = watch.battery.power()
+            charging = watch.battery.charging()
+            power_changed = power != self._powered
+            if power_changed:
+                self._powered = power
+                self._buzzed = False
+                if power:
+                    self._power_at = rtc.get_uptime_ms()
+                else:
+                    self._power_at = None
+            if power and not self._buzzed:
+                if rtc.get_uptime_ms() - self._power_at >= 2000:
+                    duration = self.notify_duration
+                    if duration:
+                        watch.vibrator.pulse(ms=duration)
+                    self._buzzed = True
+            if self.sleep_at and (charging or self._charging):
+                self.keep_awake()
+            self._charging = charging
+
         if self.sleep_at:
             if update and self.tick_expiry:
                 now = rtc.get_uptime_ms()
@@ -1047,13 +1072,13 @@ class Manager():
             if event:
                 self._handle_touch(event)
 
-            if self.sleep_at and watch.rtc.uptime > self.sleep_at:
+            if self.sleep_at and watch.rtc.uptime > self.sleep_at and \
+                    not self._charging:
                 self.sleep()
 
             gc.collect()
         else:
-            if 1 == self._button.get_event() or \
-                    self._charging != watch.battery.charging():
+            if 1 == self._button.get_event() or power_changed:
                 self.wake()
 
     def run(self, no_except=True):
