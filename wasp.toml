@@ -23,6 +23,9 @@ file = 'apps/calculator.py'
 [[app]]
 file = 'apps/game_of_life.py'
 
+[[app]]
+file = 'apps/flashlight.py'
+
 # The only watch face, so apps/faces.py, which chooses between them, is left out
 [[watchface]]
 file = 'watch_faces/terminal.py'
