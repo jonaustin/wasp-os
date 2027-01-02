@@ -654,12 +654,12 @@ def sim(tmp_path_factory):
     """Generate the build files, run the scenarios, return their results."""
     # The generated files the simulator needs; they are gitignored build
     # artefacts, so regenerating them is safe. Always regenerate, so what the
-    # scenarios see is what the wasp.toml in the checkout builds, as it is
-    # on a fresh checkout and in CI, and not a registry left from an older
-    # one.
+    # scenarios see is the tests' selection of apps, as it is on a fresh
+    # checkout and in CI, and not a registry left from an older one. Through
+    # make, so that the next firmware build knows to generate its own.
     (REPO / 'wasp' / 'apps' / 'user').mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        [str(VENV_PY), 'tools/configure_wasp_apps.py', 'wasp.toml'],
+        ['make', 'test-apps', 'PYTHON=' + str(VENV_PY)],
         cwd=REPO, check=True, capture_output=True)
     if not (REPO / 'wasp' / 'version.py').exists():
         (REPO / 'wasp' / 'version.py').write_text("VERSION = '0.0-sim'\n")
@@ -698,7 +698,7 @@ def test_list_combos(sim):
     by_name = {row[0]: tuple(row[1:]) for row in r['rows']}
     # built in and on (auto-loaded), uploaded and on, a face that is built in
     # and uploaded and in use, both built in and uploaded but off, built in
-    # face off. Which of these a name is depends on wasp.toml, and terminal
+    # face off. Which of these a name is depends on the tests' wasp.toml, and terminal
     # is a watch face of the default build.
     assert by_name['alarm'] == ('app', 'built in', 'on')
     assert by_name['snake'] == ('app', 'uploaded', 'on')

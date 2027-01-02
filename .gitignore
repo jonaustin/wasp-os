@@ -11,6 +11,7 @@ attic/
 wasp/boards/*/watch.py
 !wasp/boards/browser/watch.py
 wasp/boards/manifest_user_apps.py
+wasp/boards/.config*
 wasp/apps/user
 wasp/appregistry.py
 wasp/version.py

@@ -37,7 +37,7 @@ class ClockApp(object):
     NAME = 'Clock'
 """
 
-# The default wasp.toml's registry as generated before the on-demand
+# The tests' wasp.toml's registry as generated before the on-demand
 # scan existed, plus the entries the opted-in Calculator and About apps yield.
 # The header keeps its trailing space, as the generator has always emitted it.
 _HEADER = ('# This file is auto generated from the wasp.toml. '
@@ -214,8 +214,8 @@ class FlashlightApp(object):
          "Bob's \"torch\"", 'icons.torch')]
 
 
-def test_default_config_keeps_existing_lists_and_about_entry():
-    with open(REPO / 'wasp.toml', 'rb') as config_file:
+def test_the_tests_config_keeps_existing_lists_and_about_entry():
+    with open(REPO / 'wasp/boards/simulator/wasp.toml', 'rb') as config_file:
         config = tomllib.load(config_file)
     text = configure_wasp_apps.registry(config, base=REPO)
     assert text == _HEADER + DEFAULT_REGISTRY

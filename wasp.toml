@@ -23,29 +23,7 @@ file = 'apps/calculator.py'
 [[app]]
 file = 'apps/game_of_life.py'
 
-[[app]] # If only one watch face is included this app can be removed
-file = 'apps/faces.py'
-auto_load = true
-no_except = true
-
-[[watchface]]
-file = 'watch_faces/clock.py'
-
-[[watchface]] # Requires ClockApp to also be installed
-file = 'watch_faces/week_clock.py'
-default = true
-
-[[watchface]]
-file = 'watch_faces/chrono.py'
-
-[[watchface]]
-file = 'watch_faces/pixel_clock.py'
-
-[[watchface]]
-file = 'watch_faces/word_clock.py'
-
-[[watchface]]
-file = 'watch_faces/fibonacci_clock.py'
-
+# The only watch face, so apps/faces.py, which chooses between them, is left out
 [[watchface]]
 file = 'watch_faces/terminal.py'
+default = true

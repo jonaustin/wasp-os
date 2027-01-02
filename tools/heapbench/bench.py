@@ -226,7 +226,8 @@ def gen_fixture(candidates, fillers):
     if os.path.exists(FIXTURE):
         shutil.rmtree(FIXTURE)
     os.makedirs(FIXTURE)
-    shutil.copy(os.path.join(REPO, 'wasp.toml'), FIXTURE)
+    shutil.copy(os.path.join(REPO, 'wasp', 'boards', 'simulator', 'wasp.toml'),
+                FIXTURE)
     for sub in ('apps', 'watch_faces'):
         shutil.copytree(os.path.join(REPO, sub), os.path.join(FIXTURE, sub))
     os.makedirs(os.path.join(FIXTURE, 'wasp', 'apps', 'user'))

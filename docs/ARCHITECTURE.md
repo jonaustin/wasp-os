@@ -57,6 +57,11 @@ at startup and it loads when opened; any apps that are not auto loaded can be en
 software app. Add as many watch faces as you like and switch
 between them using the faces app.
 
+The checked-in `wasp.toml` is the owner's selection: Terminal is the only watch
+face, and there is no Faces app, which leaves internal flash for features. The
+tests, `heapbench` and the manual use `wasp/boards/simulator/wasp.toml`, which has more of
+both, so "default build" in the measurements below means that larger selection.
+
 ## Memory, storage, and module loading
 
 wasp-os uses several different kinds of storage, and understanding them helps
