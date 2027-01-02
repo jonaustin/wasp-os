@@ -159,10 +159,9 @@ it in front and shows no failure message, and the failed entry stays in the
 launcher ring for a retry. The display is unmuted on every path. An
 application is still released when its `background()` fails;
 `KeyboardInterrupt` and the watchdog's `Hang` are never
-swallowed and recovery does not feed the watchdog. About and Calculator opt
-in: the default build creates an entry for About, and for Calculator once it
-is switched on. Flashlight also carries the opt-in, but the checked-in
-`wasp.toml` does not include it.
+swallowed and recovery does not feed the watchdog. About, Calculator and
+Flashlight opt in: the default build creates an entry for About, and for
+Calculator and Flashlight once they are switched on.
 
 An on-demand application may keep its state over closing and restarts with
 `save_state()` and `restore_state()`; wasp-os owns the files. `switch()` saves
