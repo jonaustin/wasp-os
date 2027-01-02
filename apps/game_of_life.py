@@ -36,9 +36,15 @@ application is dedicated to Professor Conway.
 """
 
 import array
+import binascii
+import icons
 import machine
 import micropython
 import wasp
+
+from micropython import const
+
+_BOARD_BYTES = const(64*64//8)
 
 @micropython.viper
 def xorshift12(v: int) -> int:
@@ -124,55 +130,49 @@ def game_of_life(b, xmax: int, ymax: int, nb):
 
             set_cell(next_board, xmax, x, y, c == 3 or (cm and c == 2))
 
-# 2-bit RLE, generated from res/gameoflife.png, 404 bytes
-# The icon is a carefully selected generation of an "acorn", I wanted
-# to avoid using a glider, they are overused to the point of cliche!
-icon = (
-    b'\x02'
-    b'`@'
-    b'?\xff\xff\xee@\xf8B\x02B\x02B?\x16L?\x15'
-    b'L?\x16B\x02B\x02B?\x1bB?\x1eD?\x1d'
-    b'D?\x1eB?\x17\x80\xee\x82\x02\x82\x06\x82\x02\x82?'
-    b'\x0e\x88\x04\x88?\r\x88\x04\x88?\x0e\x82\x02\x82\x06B'
-    b'\x02\x82?\x03\xc0\x89\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02'
-    b'\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc25\xec4\xec5'
-    b'\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02\xc2\x02'
-    b'\xc2\x02\xc2\x02\xc2*B\x02B\x12\xc2\x06B\x06\xc2\x12'
-    b'B\x02B\x1dH\x10\xc4\x04D\x04\xc4\x10H\x1cH\x10'
-    b'\xc4\x04D\x04\xc4\x10H\x1dB\x02B\x12\xc2\x06B\x06'
-    b'\xc2\x12B\x02B\x1eB\x16\xc2\x0e\xc2\x16B\x1dD\x14'
-    b'\xc4\x0c\xc4\x14D\x1cD\x14\xc4\x0c\xc4\x14D\x1dB\x16'
-    b'\xc2\x0e\xc2\x16B\x1eB>B\x1dD<D\x1cD<'
-    b'D\x1dB>B"B\x02B\x06B\x02B\x02B\x0e'
-    b'B\x02B\x02B\x06B\x02B%H\x04L\x0cL\x04'
-    b'H$H\x04L\x0cL\x04H%B\x02B\x06B\x02'
-    b'B\x02B\x0eB\x02B\x02B\x06B\x02B2B\n'
-    b'B\x06B\nB=D\x08D\x04D\x08D<D\x08'
-    b'D\x04D\x08D=B\nB\x06B\nB>B\x02'
-    b'B\x06\x82\x06\x82\x06B\x02B=H\x04\x84\x04\x84\x04'
-    b'H<H\x04\x84\x04\x84\x04H=B\x02B\x06\x82\x06'
-    b'\x82\x06B\x02B>\x82\x02\x82\x16\x82\x02\x82=\x88\x14'
-    b'\x88<\x88\x14\x88=\x82\x02\x82\x16\x82\x02\x82>\x82\x02'
-    b'\x82\x02\x82\x0e\x82\x02\x82\x02\x82=\x8c\x0c\x8c<\x8c\x0c'
-    b'\x8c=\x82\x02\x82\x02\x82\x0e\x82\x02\x82\x02\x82?\xff\xff'
-    b'\xe2'
-)
+def _blank_board():
+    # A function of its own, so that the bytes are garbage once it returns
+    return array.array('I', bytes(_BOARD_BYTES))
 
 class GameOfLifeApp():
     """Application implementing Conway's Game of Life.
     """
+    ON_DEMAND = True
     NAME = 'Life'
-    ICON = icon
+    ICON = icons.life
 
     def __init__(self):
         """Initialize the application."""
-        self._board = array.array('I', [0] * (64*64//32))
-        self._next_board = array.array('I', self._board)
+        # The generation on the screen; _next_board is scratch space
+        self._board = None
+        self._next_board = None
         self._color = 1
-        self.touch(None)
+
+    def save_state(self):
+        """Keep the generation on the screen and the colour it is drawn in."""
+        return [binascii.b2a_base64(self._board)[:-1].decode(), self._color]
+
+    def restore_state(self, state):
+        """Carry on from a saved generation, or ignore it if it is damaged."""
+        try:
+            board, color = state
+            board = binascii.a2b_base64(board)
+        except (ValueError, TypeError):
+            return
+        # The viper code does not check bounds, and a colour of zero would
+        # never change
+        if (len(board) == _BOARD_BYTES and type(color) is int
+                and 0 < color < 4096):
+            self._board = array.array('I', board)
+            self._color = color
 
     def foreground(self):
         """Activate the application."""
+        if self._board is None:
+            self._board = _blank_board()
+            self._seed(self._board)
+        self._next_board = _blank_board()
+
         self._draw()
         wasp.system.request_event(wasp.EventMask.TOUCH)
         wasp.system.request_tick(625)
@@ -196,22 +196,22 @@ class GameOfLifeApp():
 
     def touch(self, event):
         """Notify the application of a touchscreen touch event."""
-        board = self._next_board
+        self._seed(self._next_board)
+        self._update()
+
+    def _seed(self, board):
+        """Set the board to the first generation."""
         for i in range(len(board)):
             board[i] = 0
         board[62] = 32 << 16
         board[64] = 8 << 16
         board[66] = 103 << 16
 
-        if None != event:
-            self._update()
-
     def _draw(self):
         """Draw the display from scratch."""
         wasp.watch.drawable.fill()
-        board = self._board
-        for i in range(len(board)):
-            board[i] = 0
+        # Update from a blank board, which the scratch board is on entry
+        self._board, self._next_board = self._next_board, self._board
         self._update()
 
     def _update(self):

@@ -1274,7 +1274,7 @@ def _require_integration():
 
 # Boot under the stand-ins, then enable + launch the two apps that exercise
 # the paths most likely to be stand-in gaps: the Terminal watch face and the
-# native (viper) Game of Life. A failure here is a heap failure, not a missing
+# native (viper) Game of Life, whose board is saved and restored. A failure here is a heap failure, not a missing
 # stand-in, which is what lets the capacity numbers be read as heap limits.
 _INTEGRATION_PROBE = r'''
 import sys
@@ -1284,15 +1284,39 @@ common.setup_path()
 common.PROBE_LARGEST = False
 tr = common.Tracer(stream=sys.stderr)
 watch, m, face = common.boot_system(tr)
-for spec, name in (('apps.user.terminal.TerminalApp', 'terminal'),
-                   ('apps.user.game_of_life.GameOfLifeApp', 'life')):
+def enable(spec):
     before = set(id(a) for a in m.launcher_ring)
     before.update(id(a) for a in m.quick_ring)
     m.register(spec)
     new = [a for a in m.launcher_ring if id(a) not in before]
-    assert new, 'register did not land ' + name
-    m.switch(new[0])   # foreground() runs; must not raise
-    m.switch(face)     # back to the face
+    assert new, 'register did not land ' + spec
+    return new[0]
+
+def launch(app, cls):
+    # A failed on-demand open returns to the face instead of raising
+    m.switch(app)
+    assert type(m.app).__name__ == cls, (cls, m.failures)
+
+launch(enable('apps.user.terminal.TerminalApp'), 'TerminalApp')
+m.switch(face)
+
+# Life loads on demand: it comes back with the generation it was closed with
+life = enable('apps.user.game_of_life.GameOfLifeApp')
+assert type(life).__name__ == 'OnDemandEntry'
+seed = last = None
+for ticks in (0, 3, 2):
+    launch(life, 'GameOfLifeApp')
+    shown = bytes(m.app._board)
+    assert len(shown) == 512 and (last is None or shown == last)
+    seed = seed or shown
+    for i in range(ticks):
+        m.app.tick(1)
+    last = bytes(m.app._board)
+    assert (last != seed) == (ticks > 0), 'the board did not move on'
+    m.switch(face)
+assert not m.failures, m.failures
+import os
+os.remove('state/' + life.MODULE)
 sys.stdout.write('INTEGRATION_OK\n')
 '''
 
