@@ -7,9 +7,16 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# A new push to a pull request cancels that PR's older run; runs on main
+# (and dispatches) are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
     steps:
     - name: Checkout files
@@ -55,10 +62,62 @@ jobs:
       id:   run-configure-tests
       run:  uv run --locked pytest tools/test_configure_wasp_apps.py
 
+    - name: MicroPython revision for the heapbench cache key
+      id:   mp-rev
+      run:  echo "sha=$(git -C micropython rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+    # The 32-bit target build's inputs: everything the config hash folds in.
+    # The fixture's version.py embeds the short HEAD, so a hit happens only
+    # on a re-run of the same commit; a different commit rebuilds anyway.
+    - name: Cache the heapbench target build
+      uses: actions/cache@v4
+      with:
+          path: build-heapbench/out-*
+          key: heapbench-target-${{ runner.os }}-${{ github.sha }}-${{ steps.mp-rev.outputs.sha }}-${{ hashFiles('wasp/**', 'apps/**', 'watch_faces/**', 'tools/heapbench/**', 'tools/configure_wasp_apps.py', 'wasp/boards/simulator/wasp.toml') }}
+
+    - name: Build the heapbench 32-bit target
+      id:   build-heapbench-target
+      # Native amd64 docker, no emulation. --build-only prepares the fixture,
+      # target and .mpy files without measuring and writes no baseline entry.
+      run:  uv run --locked python3 tools/heapbench/bench.py --build-only
+
+    # HEAPBENCH_CI=1 makes the integration tests fail, not skip, if the build
+    # above is missing.
     - name: Run the heapbench profiler tests
       id:   run-heapbench-tests
+      env:
+          HEAPBENCH_CI: '1'
       run:  uv run --locked pytest tools/test_heapbench.py
 
     - name: Run the website tests
       id:   run-site-tests
       run:  node --test tools/site/tests/*.test.mjs
+
+    # The browser tests' six wasm cases need build-browser/micropython/;
+    # make browser wipes that directory, so the package is fetched outside it
+    # and handed in with MICROPYTHON. The version is the one index.html pins.
+    - name: Fetch the MicroPython WebAssembly build
+      id:   fetch-micropython-wasm
+      run:  |
+          # npm pack prints the tarball's name; a scoped package's name
+          # carries the scope prefix, so never guess it.
+          tarball=$(npm pack @micropython/micropython-webassembly-pyscript@1.29.0-6)
+          mkdir -p micropython-wasm
+          tar -xzf "$tarball" -C micropython-wasm --strip-components=1 \
+              package/micropython.mjs package/micropython.wasm
+
+    - name: Build the browser simulator with the wasm build
+      id:   build-browser
+      run:  uv run make browser MICROPYTHON=micropython-wasm
+
+    - name: Run the browser simulator tests
+      id:   run-browser-tests
+      # Must report 10 running / 0 skipped; the six wasm cases skip silently
+      # without the build above.
+      run:  node --test wasp/boards/browser/tests/*.test.mjs
+
+    # tools/test_theme.py is the example theme for tools/themer.py, not a
+    # test suite; compiling it checks the example still matches DefaultTheme.
+    - name: Compile the example theme
+      id:   compile-theme
+      run:  uv run python3 tools/themer.py test_theme

@@ -11,6 +11,9 @@ The integration tests run the real 32-bit unix MicroPython under the
 hardware stand-ins; they are skipped unless the target build, the generated
 fixture and docker are all present (the same way test_apps_sim.py skips
 without the repository virtualenv), so CI without a build stays green.
+With HEAPBENCH_CI=1 they are mandatory instead: CI builds the target first
+(bench.py --build-only) and a missing build fails the run rather than
+silently skipping the checks.
 """
 import importlib
 import io
@@ -1258,6 +1261,17 @@ _INTEGRATION_READY = (
     and shutil.which('docker') is not None
 )
 
+# CI sets HEAPBENCH_CI=1 after building the target: there the integration
+# tests must run, so a missing build fails the run instead of skipping.
+_REQUIRE = os.environ.get('HEAPBENCH_CI') == '1'
+
+
+def _require_integration():
+    if _REQUIRE and not _INTEGRATION_READY:
+        pytest.fail('HEAPBENCH_CI is set but the 32-bit target build, '
+                    'fixture or docker is missing; run '
+                    'tools/heapbench/bench.py --build-only first')
+
 # Boot under the stand-ins, then enable + launch the two apps that exercise
 # the paths most likely to be stand-in gaps: the Terminal watch face and the
 # native (viper) Game of Life. A failure here is a heap failure, not a missing
@@ -1292,10 +1306,11 @@ def _heap_limit():
     return 42528
 
 
-@pytest.mark.skipif(not _INTEGRATION_READY,
+@pytest.mark.skipif(not _INTEGRATION_READY and not _REQUIRE,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
 def test_integration_32bit_launches_terminal_and_life():
+    _require_integration()
     probe = _FIXTURE / 'integration_probe.py'
     probe.write_text(_INTEGRATION_PROBE)
     mount = str(REPO / 'build-heapbench')
@@ -1339,12 +1354,13 @@ def _run_probe(source, args=''):
     return profiler.parse_trace(result.stdout)
 
 
-@pytest.mark.skipif(not _INTEGRATION_READY,
+@pytest.mark.skipif(not _INTEGRATION_READY and not _REQUIRE,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
 @pytest.mark.parametrize('form', ['frozen', 'uploaded'])
 @pytest.mark.parametrize('app', ['stopwatch', 'terminal'])
 def test_integration_lifecycle_releases_app(app, form):
+    _require_integration()
     source = (HEAPBENCH / 'target' / 'trace_lifecycle.py').read_text()
     _assert_lifecycle_evidence(_run_lifecycle(source, app, form))
 
@@ -1361,11 +1377,12 @@ lifecycle_lib.main()
 '''
 
 
-@pytest.mark.skipif(not _INTEGRATION_READY,
+@pytest.mark.skipif(not _INTEGRATION_READY and not _REQUIRE,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
 @pytest.mark.parametrize('form', ['frozen', 'uploaded'])
 def test_integration_release_check_detects_a_pinned_app(form):
+    _require_integration()
     # Every cycle still fits with the app pinned, so completing the cycles
     # proves nothing by itself; the release check has to be what fails.
     records = _run_lifecycle(_PINNING_TRACE, 'stopwatch', form)
@@ -1400,10 +1417,11 @@ for name, step in (('adjacent', 1), ('scattered', 2)):
 '''
 
 
-@pytest.mark.skipif(not _INTEGRATION_READY,
+@pytest.mark.skipif(not _INTEGRATION_READY and not _REQUIRE,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
 def test_integration_largest_run_tells_equal_free_heaps_apart():
+    _require_integration()
     adjacent, scattered = _run_probe(_FRAGMENT)
     assert abs(adjacent['free'] - scattered['free']) <= 64
     assert adjacent['largest'] >= 16 * 496
@@ -1436,10 +1454,11 @@ assert sys.modules['watch'] is watch
 '''
 
 
-@pytest.mark.skipif(not _INTEGRATION_READY,
+@pytest.mark.skipif(not _INTEGRATION_READY and not _REQUIRE,
                     reason='heapbench 32-bit target build, fixture or docker '
                            'not present; run tools/heapbench/bench.py first')
 def test_integration_trace_target_runs_without_standins():
+    _require_integration()
     module = _FIXTURE / 'trace_target.py'
     shutil.copy(HEAPBENCH / 'target' / 'trace_target.py', module)
     try:

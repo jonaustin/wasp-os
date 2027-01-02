@@ -50,7 +50,7 @@ mkdir -p -- "$(dirname -- "$out")"
 # wrong heap size.
 ld_get() {  # ld_get <file> <symbol> -> value token
     local file=$1 sym=$2 line
-    line=$(rg --no-line-number -N "^${sym}[[:space:]]*=" "$file" | head -1) \
+    line=$(grep -E "^${sym}[[:space:]]*=" "$file" | head -1) \
         || { echo "derive_heap_size.sh: ${sym} not found in ${file}" >&2; exit 3; }
     [ -n "$line" ] || { echo "derive_heap_size.sh: ${sym} not found in ${file}" >&2; exit 3; }
     echo "${line#*=}" | tr -d ' ;' | sed 's#/\*.*##' | tr -d '[:space:]'
@@ -69,13 +69,13 @@ pnvram_tok=$(ld_get "$heap_ld" _pnvram)        # e.g. 0x200039c0
 
 # Confirm the two structural facts the constant derivation rests on, so a
 # future edit to memory.ld/heap.ld cannot make this script lie.
-rg -q '^_heap_end[[:space:]]*=[[:space:]]*_ram_end[[:space:]]*-[[:space:]]*_stack_size' "$memory_ld" \
+grep -qE '^_heap_end[[:space:]]*=[[:space:]]*_ram_end[[:space:]]*-[[:space:]]*_stack_size' "$memory_ld" \
     || { echo "derive_heap_size.sh: memory.ld no longer defines _heap_end = _ram_end - _stack_size" >&2; exit 3; }
-rg -q '^_ram_end[[:space:]]*=[[:space:]]*ORIGIN\(RAM\)[[:space:]]*\+[[:space:]]*LENGTH\(RAM\)' "$common_ld" \
+grep -qE '^_ram_end[[:space:]]*=[[:space:]]*ORIGIN\(RAM\)[[:space:]]*\+[[:space:]]*LENGTH\(RAM\)' "$common_ld" \
     || { echo "derive_heap_size.sh: common.ld no longer defines _ram_end = ORIGIN(RAM)+LENGTH(RAM)" >&2; exit 3; }
-rg -q 'ASSERT\(_ebss[[:space:]]*<=[[:space:]]*_pnvram' "$heap_ld" \
+grep -qE 'ASSERT\(_ebss[[:space:]]*<=[[:space:]]*_pnvram' "$heap_ld" \
     || { echo "derive_heap_size.sh: heap.ld no longer asserts _ebss <= _pnvram; _heap_start is no longer constant" >&2; exit 3; }
-rg -q '^_heap_start[[:space:]]*=[[:space:]]*MAX\(_ebss,[[:space:]]*_pnvram[[:space:]]*\+[[:space:]]*32\)' "$heap_ld" \
+grep -qE '^_heap_start[[:space:]]*=[[:space:]]*MAX\(_ebss,[[:space:]]*_pnvram[[:space:]]*\+[[:space:]]*32\)' "$heap_ld" \
     || { echo "derive_heap_size.sh: heap.ld no longer defines _heap_start = MAX(_ebss, _pnvram+32)" >&2; exit 3; }
 
 python3 - "$ram_size_tok" "$stack_tok" "$sd_ram_tok" "$pnvram_tok" "$out" "$repo" <<'PY'
@@ -184,7 +184,7 @@ if [ -n "$elf" ] && [ -f "$elf" ]; then
             nm="docker run --rm --platform linux/amd64 -v \"$repo:/src:ro\" wasp-firmware arm-none-eabi-nm"
         fi
     fi
-    derived=$(rg -N '^heap_size_bytes=' "$out" | cut -d= -f2)
+    derived=$(grep -E '^heap_size_bytes=' "$out" | cut -d= -f2)
     if [ -n "$nm" ]; then
         echo "derive_heap_size.sh: cross-checking against $elf"
         # shellcheck disable=SC2086
