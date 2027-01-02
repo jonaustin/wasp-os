@@ -38,7 +38,8 @@ class ClockApp(object):
 """
 
 # The tests' wasp.toml's registry as generated before the on-demand
-# scan existed, plus the entries the opted-in Calculator and About apps yield.
+# scan existed, plus the entries the opted-in Calculator, Life and About apps
+# yield.
 # The header keeps its trailing space, as the generator has always emitted it.
 _HEADER = ('# This file is auto generated from the wasp.toml. '
            'Manual changes will be overwritten. \n\n')
@@ -72,6 +73,7 @@ autoload_list = (
 
 on_demand_list = (
     ('apps.user.calculator.CalculatorApp', 'CalculatorApp', 'Calc', 'icons.calc'),
+    ('apps.user.game_of_life.GameOfLifeApp', 'GameOfLifeApp', 'Life', 'icons.life'),
     ('apps.system.about.AboutApp', 'AboutApp', 'About', 'icons.about'),
 )
 

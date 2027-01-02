@@ -160,9 +160,9 @@ it in front and shows no failure message, and the failed entry stays in the
 launcher ring for a retry. The display is unmuted on every path. An
 application is still released when its `background()` fails;
 `KeyboardInterrupt` and the watchdog's `Hang` are never
-swallowed and recovery does not feed the watchdog. About, Calculator and
-Flashlight opt in: the default build creates an entry for About, and for
-Calculator and Flashlight once they are switched on.
+swallowed and recovery does not feed the watchdog. About, Calculator,
+Flashlight and Game of Life opt in: the default build creates an entry for
+About, and for the others once they are switched on.
 
 An upload opts in with the same `ON_DEMAND = True`, never by its name. The
 watch could only see that by running the module, so `wasptool app push` reads
@@ -225,6 +225,30 @@ on-demand loading (emulator, 32-bit MicroPython with the watch's heap):
 Closing time is that of the emulator's file system: the watch's flash chip is
 slower. Free heap and its largest block were level over 30 rounds of changing,
 saving and closing.
+
+Game of Life saves its visible board (512 bytes, as base64) and its colour: a
+699-byte file, written at nearly every close because each redraw moves the
+colour on. Measured when it moved to on-demand loading (emulator, same target,
+Week Clock face with Calculator and Life switched on, 30 rounds of opening, 1-3
+generations and closing):
+
+| Metric | Before (1a7b132) | After |
+|--------|------------------|-------|
+| Retained by Life while closed | 1728 B | 48 B |
+| Retained by Life while open | 1728 B | 1904 B |
+| Free after every return | 12240 B | 13824 B |
+| Largest block after a return | 9024 B | 10688 B in most rounds, 5456 B at worst |
+| Lowest free while drawing, garbage collected | 11824 B | 11696 B |
+| Allocated by loading / restoring, at most | none | 1264 / 2720 B |
+| Allocated by saving, at most, none retained | none | 3280 B |
+| Opening (median / slowest) | 21.4 / 25.5 ms | 26.4 / 30.4 ms |
+| Closing (median / slowest) | 30.9 / 33.9 ms | 35.2 / 53.1 ms |
+| Internal flash free, default PineTime build | 7.5 KB | 7.1 KB |
+
+The largest block dips after some rounds and comes back at the next: over 120
+rounds free heap stayed constant and the dips did not deepen. Not measured on a
+watch, whose flash makes restoring and saving slower.
+
 Everything else -- existing applications, watch faces, the quick ring,
 direct instances and custom `main.py` -- behaves as before.
 
