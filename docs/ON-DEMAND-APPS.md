@@ -129,8 +129,8 @@ unless it opts in, so nothing changes for an application nobody has checked.
 ## How it works
 
 - **Opening:** close the old application, clean up RAM, load the new one.
-- **Opting in:** a built-in application declares it; an upload is pushed with
-  `wasptool app push --on-demand`. Nothing is inferred from a file name, so an
+- **Opting in:** the application declares `ON_DEMAND = True`, built in or
+  uploaded. Nothing is inferred from a file name, so an
   application nobody has checked stays loaded.
 - **Closing:** let the application tidy up, save its state if it changed, then
   release everything it used.

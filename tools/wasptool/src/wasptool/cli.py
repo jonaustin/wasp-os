@@ -383,10 +383,17 @@ async def cmd_app_switch(args):
 
 async def cmd_app(args):
     if args.action == 'push':
+        # A .py speaks for itself; the flag is for a precompiled .mpy
+        if args.on_demand and args.file.endswith('.py'):
+            raise apps.AppsError(
+                '--on-demand is for a precompiled .mpy, which has no '
+                'source to read: a .py opts in with ON_DEMAND = True')
         name, data, mpy_version = apps.read_and_compile(
             args.file, args.mpy_cross, args.source)
         ext = 'py' if args.source else 'mpy'
         is_face = apps.type_of(args.file, args.face, args.app)
+        if args.file.endswith('.py'):
+            args.on_demand = apps.declared(args.file)
         async with session(args) as repl:
             if mpy_version is not None:
                 release = (await repl.exec(apps.RELEASE)).strip()
@@ -796,7 +803,8 @@ def parser():
         description='Compile a .py with mpy-cross (or send '
                     'a .mpy as it is), upload it to '
                     'apps/<name>.mpy, replace any loaded '
-                    'copy and turn it on. Files in '
+                    'copy and turn it on. A .py whose class sets '
+                    'ON_DEMAND = True is loaded on demand. Files in '
                     'watch_faces/ are watch faces; --face '
                     'and --app override.',
         parents=[common])
@@ -806,7 +814,8 @@ def parser():
     a.add_argument('--app', action='store_true',
                    help='it is an app, not a watch face')
     a.add_argument('--on-demand', nargs=2, metavar=('NAME', 'ICON'),
-                   help='restart-safe app: launcher name and shared icon')
+                   help='for a precompiled .mpy only: restart-safe app, '
+                        'with this launcher name and shared icon')
     a.add_argument('--source', action='store_true',
                    help='send .py source instead of compiling it')
     a.add_argument('--mpy-cross', metavar='PATH',

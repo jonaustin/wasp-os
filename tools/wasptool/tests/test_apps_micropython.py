@@ -64,13 +64,15 @@ def test_cycles(tmp_path, ext, tag, monkeypatch):
     example = guide.split('Save as ``taps.py``::\n\n')[1]
     example = example.split('\n\nOn firmware')[0]
     (tmp_path / 'taps.py').write_text(textwrap.dedent(example) + '\n')
+    opt_in = apps.declared(tmp_path / 'taps.py')
+    assert opt_in == ('Taps', 'app')
     run('/target/mpy-cross', '-march=x86', 'taps.py')
     payload = (tmp_path / ('taps.' + ext)).read_bytes()
     # The compiler inputs must not shadow apps/ on sys.path.
     (tmp_path / 'taps.py').unlink()
     (tmp_path / 'taps.mpy').unlink()
     if tag:
-        payload = apps.tagged(payload, 'taps', ext, 'Taps', 'app')
+        payload = apps.tagged(payload, 'taps', ext, *opt_in)
     (tmp_path / 'apps' / ('taps.' + ext)).write_bytes(payload)
     lazy = tag and not os.getenv('UPLOAD_LEGACY')
     for boot in range(2):

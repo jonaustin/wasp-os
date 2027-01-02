@@ -8,6 +8,7 @@ has raised MemoryError on a watch.
 """
 
 import ast
+import importlib.util
 import os
 import re
 import secrets
@@ -661,19 +662,85 @@ def switch_report(result, face_path, ram):
     return '\n'.join(lines)
 
 
-def tagged(data, name, ext, label, icon):
-    """Append the bounded final comment read by wasp._upload_entry."""
+def icon_names():
+    """The icons wasp/icons.py defines, or None without the file."""
+    try:
+        tree = ast.parse((REPO_ROOT / 'wasp' / 'icons.py').read_text())
+    except (OSError, SyntaxError, ValueError):
+        return None
+    return {t.id for node in tree.body if isinstance(node, ast.Assign)
+            for t in node.targets if isinstance(t, ast.Name)}
+
+
+def _build_parser():
+    """The repository's tools/configure_wasp_apps.py, or None outside one."""
+    path = REPO_ROOT / 'tools' / 'configure_wasp_apps.py'
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location('configure_wasp_apps', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _check_opt_in(name, label, icon):
+    """The record's fields must be ones the watch accepts."""
     cls = class_name(name)
     if (not name.isidentifier() or cls in (
             'AlarmApp', 'TimerApp', 'PomodoroApp', 'StopwatchApp',
             'HeartApp', 'StepCounterApp')):
         raise AppsError(f'{name} cannot load on demand')
     if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9 ]{0,11}', label):
-        raise AppsError('use 1-12 letters, digits or spaces for NAME')
-    if icon not in ('app', 'about', 'software', 'settings', 'torch', 'calc'):
-        raise AppsError('ICON: app, about, software, settings, torch or calc')
-    record = (f'\n#wasp1|{len(data)}|{ext}|apps.{name}.{cls}|{label}|{icon}\n'
-              .encode('ascii'))
+        raise AppsError('NAME must be 1-12 letters, digits or spaces')
+    known = icon_names()
+    if known is not None and icon not in known:
+        raise AppsError(f'icons.{icon} is not in wasp/icons.py')
+
+
+def declared(path):
+    """What the class in a .py opts in with, (NAME, icon), or None.
+
+    Read with the build's parser (tools/configure_wasp_apps.py), which
+    never imports the file, exactly as for an application the build
+    freezes. Outside a checkout nothing can be read: a file that mentions
+    ON_DEMAND is then refused rather than silently kept loaded.
+    """
+    path = Path(path)
+    source = path.read_bytes()
+    parser = _build_parser()
+    if parser is None:
+        if b'ON_DEMAND' in source:
+            raise AppsError(
+                f'{path} sets ON_DEMAND: run wasptool from the wasp-os '
+                'repository so the build\'s parser can read it, or push a '
+                'precompiled .mpy with --on-demand NAME ICON')
+        return None
+    name = path.stem
+    try:
+        node = parser._on_demand_class('', str(path))
+        if node is not None:
+            label, icon = parser._validate_on_demand(str(path), node)
+    except SystemExit as e:
+        # How the build reports a bad declaration; it names the file
+        raise AppsError(str(e)) from None
+    except SyntaxError as e:
+        raise AppsError(f'{path}: {e}') from None
+    if node is None:
+        return None
+    # The watch imports apps.<stem>.<Class>, as the build does for a frozen app
+    if node.name != class_name(name):
+        cls = class_name(name)
+        raise AppsError(f'{path}: the class that sets ON_DEMAND must be '
+                        f'called {cls}')
+    _check_opt_in(name, label, icon[len('icons.'):])
+    return label, icon[len('icons.'):]
+
+
+def tagged(data, name, ext, label, icon):
+    """Append the bounded final comment read by wasp._upload_entry."""
+    _check_opt_in(name, label, icon)
+    record = (f'\n#wasp1|{len(data)}|{ext}|apps.{name}.{class_name(name)}'
+              f'|{label}|{icon}\n').encode('ascii')
     if not data or len(record) > 128:
         raise AppsError('empty app or on-demand record too long')
     return data + record

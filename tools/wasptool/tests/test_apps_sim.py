@@ -53,6 +53,7 @@ sys.modules['bleak'] = bleak
 sys.modules['bleak.exc'] = exc
 
 import wasp
+import icons
 import gc
 # CPython's gc has no mem_free; the watch does. A fixed, plausible value.
 gc.mem_free = lambda: 18842
@@ -574,14 +575,28 @@ def switch_builtins():
 def tagged_upload():
     system = reset()
     probe.loads = []
-    body = (b'import waz_probe\nwaz_probe.loads.append(1)\n'
-            b'class TapsApp:\n    NAME = "Taps"\n'
+    body = (b'import icons\nimport waz_probe\nwaz_probe.loads.append(1)\n'
+            b'class TapsApp:\n    ON_DEMAND = True\n    NAME = "Taps"\n'
+            b'    ICON = icons.bomb\n'
             b'    def foreground(self): pass\n')
+    plain = body.replace(b'    ON_DEMAND = True\n', b'')
+    # The file the user pushes, outside the flash's import path
+    src = os.path.join(FLASH, 'src')
+    os.makedirs(src, exist_ok=True)
+
+    def source_file(data):
+        path = os.path.join(src, 'taps.py')
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path
+
     def entry():
         return next(a for a in wasp.system.launcher_ring if a.NAME == 'Taps')
     for source in (False, True):
+        path = source_file(body)
+        assert apps.declared(path) == ('Taps', 'bomb')
         run(apps.push(repl, body, 'taps', False, source=source,
-                      on_demand=('Taps', 'app')))
+                      on_demand=apps.declared(path)))
         cat = run(apps.catalog(repl))
         assert 'TapsApp' in cat.ring
         run(apps.disable_app(repl, cat, 'taps'))
@@ -589,15 +604,19 @@ def tagged_upload():
         system = wasp.system = wasp.Manager()
         system.secondary_init()
         assert not probe.loads and entry().CLASS == 'TapsApp'
+        assert entry().ICON is icons.bomb
         system.switch(entry())
         assert probe.loads == [1] and system.app.NAME == 'Taps'
         system.switch(system.quick_ring[0])
         assert 'taps' not in sys.modules
         probe.loads.clear()
-    run(apps.push(repl, body, 'taps', False))
+    path = source_file(plain)
+    assert apps.declared(path) is None
+    run(apps.push(repl, plain, 'taps', False))
     assert type(entry()).__name__ == 'TapsApp' and probe.loads == [1]
     run(apps.remove(repl, run(apps.catalog(repl)), 'taps', False))
     assert not os.listdir(APPS)
+    # A precompiled .mpy has no source: the flag is its fallback
     run(apps.push(repl, CALC_UP.encode(), 'calculator', False,
                   on_demand=('Upload', 'calc')))
     assert any(a.NAME == 'Upload' for a in system.launcher_ring)

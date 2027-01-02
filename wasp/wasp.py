@@ -226,10 +226,11 @@ def _parse_upload(path, stem, cls, file, ext, start, tail):
     if len(fields) != 5:
         return
     length, kind, target, name, icon = fields
+    # Only image data the launcher can blit, so not icons.__name__
+    shared = getattr(icons, icon, None)
     if (length != str(start + i) or kind != ext or target != path or
             not 0 < len(name) <= 12 or name[0] == ' ' or
-            icon not in ('app', 'about', 'software', 'settings',
-                         'torch', 'calc')):
+            not isinstance(shared, bytes)):
         return
     for c in name:
         if c != ' ' and not c.isalpha() and not c.isdigit():
@@ -242,7 +243,7 @@ def _parse_upload(path, stem, cls, file, ext, start, tail):
         import fonts
         while fonts.width(fonts.sans24, name) > 120:
             name = name[:-1]
-        entry = _UploadEntry(path, cls, name, getattr(icons, icon))
+        entry = _UploadEntry(path, cls, name, shared)
         entry.file = file
         return entry
 

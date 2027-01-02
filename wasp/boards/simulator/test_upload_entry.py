@@ -94,6 +94,7 @@ def test_software_and_reboot(boot, upload, tmp_path):
                                  TAG.replace(b'wasp1', b'wasp2'),
                                  TAG.replace(b'KeepScoreApp', b'KeepApp'),
                                  TAG.replace(b'app\n', b'unknown\n'),
+                                 TAG.replace(b'app\n', b'__name__\n'),
                                  TAG.replace(b'Score|', 'é|'.encode()),
                                  TAG.replace(b'Score|', b'a' * 128 + b'|'),
                                  b'\n' + TAG])
@@ -112,6 +113,13 @@ def test_source_wins_even_if_only_bytecode_opts_in(boot, upload):
     assert wasp.opens == 1
     assert not isinstance(_by_name(boot.launcher_ring, 'Score'),
                           wasp.OnDemandEntry)
+
+
+def test_any_shared_icon_is_accepted(boot, upload):
+    upload.write_bytes(BODY + TAG.replace(b'app\n', b'bomb\n'))
+    boot.register(PATH)
+    assert _by_name(boot.launcher_ring, 'Score').ICON is wasp.icons.bomb
+    assert wasp.opens == 0
 
 
 def test_wide_name_fits_launcher(boot, upload):

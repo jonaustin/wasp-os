@@ -164,8 +164,11 @@ swallowed and recovery does not feed the watchdog. About, Calculator and
 Flashlight opt in: the default build creates an entry for About, and for
 Calculator and Flashlight once they are switched on.
 
-An upload opts in explicitly, never by its name: `wasptool app push
---on-demand NAME ICON` puts a last line `#wasp1|<payload length>|<py or
+An upload opts in with the same `ON_DEMAND = True`, never by its name. The
+watch could only see that by running the module, so `wasptool app push` reads
+the source with the build's parser (`tools/configure_wasp_apps.py`); a
+precompiled `.mpy` has no source and takes `--on-demand NAME ICON` instead.
+Either way wasptool puts a last line `#wasp1|<payload length>|<py or
 mpy>|apps.<stem>.<Class>|<NAME>|<icon>` after the code, as a comment for
 source and after the `.mpy` payload, which the pinned MicroPython loader
 accepts unchanged. `register()` reads only the last 128 bytes of the winning
@@ -174,9 +177,8 @@ find it. The record counts only when every field matches the requested
 path: the length is the offset of the record, the format is the file's, the
 class is the one the stem implies (`game_of_life` gives `GameOfLifeApp`),
 NAME is 1-12 letters, digits or spaces (trimmed until the launcher font
-fits its 120-pixel cell) and the icon is one of the shared `icons`
-(`app`, `about`, `software`, `settings`, `torch`, `calc`), so no icon is
-copied to RAM. Otherwise the upload loads eagerly as before, and older
+fits its 120-pixel cell) and the icon is one that the firmware's
+`wasp/icons.py` defines, so no icon is copied to RAM. Otherwise the upload loads eagerly as before, and older
 firmware ignores the record and loads eagerly too. The entry is an
 `OnDemandEntry` whose module is the canonical `apps.<stem>.<Class>`, so
 state, Software and `wasptool` see it like a built-in's, and the Software
@@ -234,17 +236,17 @@ same eager upload):
 
 | Metric | Eager `.mpy` | On-demand `.mpy` | On-demand `.py` |
 |--------|--------------|------------------|------------------|
-| Free after boot and settings | 14976 B | 15440 B | 15440 B |
-| Free after a return (rounds 5-19) | 14912 B | 15376 B | 15376 B |
-| Largest block after a return | 11344 B | 11280 B | 11472 B |
-| Lowest free seen while open (display writes) | 12560 B | 11728 B | 11328 B |
-| Opening (median) | 11.58 ms | 12.52 ms | 13.02 ms |
+| Free after boot and settings | 14960 B | 15440 B | 15440 B |
+| Free after a return (all rounds) | 14896 B | 15376 B | 15376 B |
+| Largest block after a return | 11296 B | 11280 B | 11472 B |
+| Lowest free seen while open (display writes) | 12544 B | 11696 B | 11296 B |
+| Opening (median, first boot) | 12.6 ms | 14.0 ms | 14.7 ms |
 
 The retained saving is the application's own loaded cost less its entry:
-464 B for this small example, larger for a bigger one. Opening costs about
-1 ms more in the emulator (the watch's flash is slower), and a `.py` upload
-is compiled in RAM at every opening: 0.5 ms more again and a deeper
-temporary dip, which is why `.mpy` is the default. Free heap and the
+480 B for this small example, larger for a bigger one. Opening costs about
+1.5 ms more in the emulator (the watch's flash is slower), and a `.py` upload
+is compiled in RAM at every opening: about 0.5 ms more again and a temporary
+dip 400 B deeper, which is why `.mpy` is the default. Free heap and the
 largest block were identical over the 20 rounds and after the restart, and
 the count carried on across both. Nothing here was measured on a watch.
 
