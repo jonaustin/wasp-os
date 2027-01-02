@@ -18,20 +18,29 @@ requests will not be merged if there are open questions or requests for
 changes that have not been acted on.
 
 All contributions are expected to pass the continuous-integration tests
-before they can be accepted. Currently there are two checks:
+before they can be accepted. Currently there are two workflows:
 
-1. The code is compiled for all supported devices. If you have been developing
-   your code in the simulator it is a good idea to compile wasp-os for at least
-   one of the supported devices before submitting a pull-request.
+1. The `binary distribution workflow <https://github.com/wasp-os/wasp-os/actions/workflows/main.yml>`_
+   compiles the code for all supported devices and builds the release
+   packages.
 
 2. The `simulator workflow <https://github.com/wasp-os/wasp-os/actions/workflows/sim.yml>`_
-   runs four suites: simulator tests, wasptool tests, news tests and website
-   tests. The simulator tests include a mixture of static QA checks, self-test
-   code and simple "does it run" tests on all applications. It is strongly
-   recommended to run ``uv run make check`` and fix any reported problems before
-   submitting a pull request. Alternatively, if you have your own github fork of wasp-os,
-   then github can run these tests for you automatically every time you push
-   a new branch to your fork.
+   runs the full test suite: simulator tests, wasptool tests, news tests,
+   firmware script tests, app configuration tests, heapbench (including the
+   32-bit integration cases), website tests and browser simulator tests. The
+   simulator tests include a mixture of static QA checks, self-test code and
+   simple "does it run" tests on all applications.
+
+Run the tests related to your change locally and fix any reported problems
+before submitting a pull request: the table in ``AGENTS.md`` maps each kind
+of change to its command, and ``PYTEST_RESTRICT`` narrows the simulator suite
+to one file or test, for example
+``uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_unit.py``.
+GitHub runs the full suite and nothing merges until its checks pass, so a
+local docs build or firmware build is only for the exception cases listed in
+``AGENTS.md``. Alternatively, if you have your own github fork of wasp-os,
+then github can run these tests for you automatically every time you push
+a new branch to your fork.
 
 By contributing you agree that your contribution is licensed under the same
 license as the file it changes, which for most of wasp-os is the GNU Lesser

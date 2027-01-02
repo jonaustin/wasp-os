@@ -56,6 +56,10 @@ def fresh_face():
     yield
     import wasp
     system = wasp.system
+    if not system.quick_ring:
+        # Nothing booted the watch (a restricted run of a file whose tests
+        # do not need the watch); there is no face to put back.
+        return
     if system.app is system.quick_ring[0]:
         # A test that called foreground() itself left its state under the face
         system.app = None

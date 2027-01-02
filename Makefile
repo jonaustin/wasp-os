@@ -184,8 +184,16 @@ browser: wasp/boards/manifest_user_apps.py wasp/version.py
 	$(PYTHON) tools/browser.py $(if $(OUT),--out $(OUT)) \
 		$(if $(MICROPYTHON),--micropython $(MICROPYTHON))
 
+# What the simulator tests run: the whole suite by default, or one file or
+# test to check a change without the rest:
+#
+#	make check PYTEST_RESTRICT=wasp/boards/simulator/test_unit.py
+#	make check PYTEST_RESTRICT='wasp/boards/simulator/test_unit.py::test_lighten'
+#
+# K= additionally filters by keyword, as before.
+PYTEST_RESTRICT ?= wasp/boards/simulator
 ifeq ("$(origin K)", "command line")
-  PYTEST_RESTRICT = -k '$(K)'
+  PYTEST_RESTRICT := -k '$(K)' $(PYTEST_RESTRICT)
 endif
 
 TEST_CONFIG = wasp/boards/simulator/wasp.toml
@@ -194,7 +202,7 @@ test-apps:
 
 check: test-apps wasp/version.py
 	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:wasp/boards/simulator:wasp:wasp/apps/system \
-	$(PYTEST) -v -W ignore $(PYTEST_RESTRICT) wasp/boards/simulator
+	$(PYTEST) -v -W ignore $(PYTEST_RESTRICT)
 
 
 .PHONY: check test-apps bootloader reloader docs micropython check-submodules browser

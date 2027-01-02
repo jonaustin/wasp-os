@@ -690,7 +690,10 @@ the raw traces, a summary and provenance (revisions, configuration, emitter
 and freeze flags) to an output directory, ``tools/heapbench/baseline/<rev>`` by
 default; build artifacts and
 intermediates are cached under ``build-heapbench/``. Pass ``--no-build`` to
-reuse an existing target, or ``--out DIR`` to write elsewhere. The steps also
+reuse an existing target, or ``--out DIR`` to write elsewhere. ``--build-only``
+prepares the fixture, the 32-bit target and the ``.mpy`` files without
+measuring and writes nothing to the baseline directory; that is what CI builds
+before running the integration tests in ``tools/test_heapbench.py``. The steps also
 run alone: ``tools/heapbench/derive_heap_size.sh`` derives the heap limit from
 the checked-in linker scripts -- no Arm toolchain or firmware build needed,
 cross-checked against a built ``firmware.elf`` with ``--elf`` when present --
@@ -775,6 +778,14 @@ port first:
 
 Without the unix-port binary, the two NOR-flash tests are skipped; the other
 simulator tests still run.
+
+To check one part of the suite without the rest, restrict it to a single file
+or a single test:
+
+.. code-block:: sh
+
+    uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_unit.py
+    uv run make check PYTEST_RESTRICT='wasp/boards/simulator/test_unit.py::test_lighten'
 
 There is also a `simulator that runs in a web browser
 <https://wasp-os.org/simulator/>`_, on MicroPython's WebAssembly port. ``uv run make browser`` builds it into ``build-browser``;

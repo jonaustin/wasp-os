@@ -442,12 +442,17 @@ def main(argv=None):
                     help='reuse an existing target build; do not rebuild')
     ap.add_argument('--keep', action='store_true',
                     help='keep the fixture/build intermediates')
+    ap.add_argument('--build-only', action='store_true',
+                    help='prepare the fixture, target and .mpy files without '
+                         'measuring; writes nothing to the baseline directory '
+                         '(what CI builds before the integration tests)')
     args = ap.parse_args(argv)
 
     rev = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO,
                          capture_output=True, text=True).stdout.strip()
     out_dir = args.out or os.path.join(HERE, 'baseline', rev)
-    os.makedirs(out_dir, exist_ok=True)
+    if not args.build_only:
+        os.makedirs(out_dir, exist_ok=True)
 
     print('== heapbench baseline ==', file=sys.stderr)
     heap = _heap_size()
@@ -477,6 +482,17 @@ def main(argv=None):
     frozen, uploaded = gen_pools(candidates, fillers, mpy_sizes)
     lifecycle_entries = gen_lifecycle(candidates)
     SETTINGS.update(gen_settings(candidates))
+
+    if args.build_only:
+        # Everything the integration tests consume is in place: the fixture
+        # (lifecycle.json, pools, settings.json), the compiled .mpy files and
+        # the target build. The baseline directory is untouched: a full run
+        # writes its evidence there, and an empty entry would break the
+        # baseline checks in tools/test_heapbench.py.
+        _write_json(os.path.join(FIXTURE, 'settings.json'), SETTINGS)
+        print('build-only: fixture and target ready (%s)' % out,
+              file=sys.stderr)
+        return 0
 
     raw = os.path.join(out_dir, 'raw')
     os.makedirs(raw, exist_ok=True)
