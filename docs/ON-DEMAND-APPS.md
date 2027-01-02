@@ -51,59 +51,73 @@ In these two examples, Snake's "before" RAM comes from the emulator. The
 reading in [Architecture](ARCHITECTURE.md) (12,160 B free, 7,392 B largest
 block) predates the trial and is not its baseline.
 
-## First watch trial failed (wasp-os-yvm.13)
+## Second watch trial (wasp-os-yvm.23)
 
-**Watch:** Steps and its logger were missing, so the trial stopped before
-opening-time measurements, repeated launches or daily use. “After” means the
-trial firmware, not the rollback.
+**Watch, short trial only:** All 60 opens and returns worked. Sir Jolly Roger
+found the delay “not even noticeable” and said “it's fine now”. He declined
+the wear test. This is **not a full pass**: no 2–3 day uptime check or daily
+test of alarms, timers, notifications, Bluetooth and step counting took place.
+
+Clean commit `551c6a72c3b7cc5d01495d8f2ca795aecafee6c6` (base `6e999ad` plus
+Torch) left 8.8 KB of firmware space. Memory and loaded apps compare
+`bd30bfc` at 7,653 seconds uptime with the first boot at 10 seconds, before
+any settings change. Other rows cover the short trial. No RAM or capacity
+gain can be inferred from these different uptimes.
 
 ```text
-Measure        | Before        | After           | After 2-3 days
-Free after GC  | 11,568 B      | 15,344 B        | Not measured
-Largest block  | 7,392 B       | 7,392 B         | Not measured
-Loaded apps    | 7 resident    | 5 + 2 entries   | Not measured
-Steps          | Present       | Missing         | Not tested
-Long press     | PineDFU       | PineDFU         | Not tested
-Opening time   | Not timed     | Not timed       | Not tested
-20 rounds      | Not run       | Not run         | Not tested
+Measure             | Before       | After           | After 2-3 days
+Free after GC       | 14,384 B     | 16,416 B        | Not measured
+Largest block       | 7,392 B      | 7,392 B         | Not measured
+Loaded apps         | 6 + 1 entry  | 6 + 1 entry     | Not measured
+Steps and logger    | Both present | Both present    | Not checked
+Step count rises    | Not tested   | +72 on walk     | Not tested
+Load failures       | 0 recorded   | 0 recorded      | Not checked
+Slowest open        | Not timed    | 1,494 ms        | Not timed
+Slowest close       | Not timed    | 895 ms          | Not timed
+20 rounds           | Not run      | 60/60 returns   | Not run
+Calculator state    | Not tested   | Close + restart | Not tested
+Long press          | PineDFU      | PineDFU         | Not tested
+Unexpected restarts | 1            | None observed   | Not checked
 ```
 
-About and Torch (Flashlight) were launcher entries with neither app loaded.
-The missing Steps app and different uptimes (34 hours versus a fresh boot)
-mean the extra free RAM cannot be counted as savings.
+The quick ring stayed Terminal, Stopwatch, Heart and Steps. Settings and
+Software were also resident; About was a launcher entry. Bluetooth scans
+confirmed update mode before and after installing. Steps and its logger
+returned after the long press and again after a deliberate restart.
+Calculator kept an unfinished sum through closing and that restart.
 
-The long press reached Bluetooth update mode both times. Immediately after
-`wasptool` restored the known-good firmware, Steps and its logger were still
-absent. After restoring the original settings and restarting, all seven apps
-and `StepLogger` were back. The cause is not established. The committed
-step-counter, accelerometer and logger code is the same in both revisions, but
-the registration path changed and the trial builds carried uncommitted local
-edits. Any failure to load Steps that `register()` swallows, whether an
-import, a `MemoryError` or the accelerometer's reset, leaves the watch usable
-with both missing and is reported only to the boot console, which the trial
-did not capture; `wasp/boards/simulator/test_steps_registration.py`
-reproduces this with a failing accelerometer reset or resume. Actual step
-counting and continuity of the log were not verified.
+Enabling Torch (Flashlight), Calculator, Alarm and Timer brought the total
+to eight resident apps and three entries. Each round opened each entry and
+returned to Terminal. Median/slowest switch times in ms (open, then return;
+no tapping or launcher navigation): About 1,477/1,494 and 705/707; Torch
+296.5/305 and 706/708; Calculator 475/481 and 745/895.
 
-Since then Steps tries the accelerometer up to three times, which helps only
-if that was the cause, and a swallowed error can be read after the boot with
-`wasptool eval "print(wasp.system.failures)"`. On the watch, the first boot of
-`bd30bfc` (2027-01-01) had Steps and its logger and recorded no failure, so the
-cause is still unknown.
+The largest block fell from 7,328 B before the rounds to 4,752 B by the
+first return and stayed there for all 60 readings and the later manual
+check. Round-end free heap after GC was 13,184 B in rounds 1 and 4 and
+13,200 B in every other round. The separate snapshot after manual use
+showed 12,720 B free. After the restart and walk it was 13,840 B with a
+5,808 B largest block. The rounds show no continuing decline, not stability
+over days.
 
-Too little RAM is an unlikely cause (*emulator*, the 32-bit target booted with
-ever smaller heaps and the watch's face and apps): the saved face, About,
-Software and Settings all fail to load before Steps does, and only with some
-12 KB less than the watch has. In the trial those loaded and only Steps was
-missing. That leaves the accelerometer as the likelier cause, not a proven one.
+The earlier build (`bd30bfc`) had restarted unexpectedly once before the
+trial. Its diagnostics point to an uncaught exception; the trigger is
+unknown. The short run does not show that this is fixed. At the planning
+checkpoint, consider on-demand uploads (`wasp-os-yvm.9`) next, then Game of
+Life and capacity testing. Keep everyday reliability open for the epic.
 
-**Emulator only:** At first watch-face draw, free RAM and largest free block
-were 12,048 B and 10,320 B before, versus 15,504 B and 9,760 B on the trial
-build. Both measures held steady at the end of each of 20 rounds per build.
-The emulator used stand-in drivers and lacked the original watch build's
-local edits. It cannot establish watch speed or dependability. The owner let
-`wasp-os-yvm.12` go ahead on 2027-01-01; `wasp-os-yvm.9` and rollout remain on
-hold.
+## Why the first watch trial stopped (wasp-os-yvm.13)
+
+**Watch:** Steps and its logger disappeared and stayed missing after firmware
+rollback until settings were restored and the watch restarted. Local build
+edits and a missing boot error left the cause unknown. Steps now tries the
+accelerometer up to three times. If an app disappears, read
+`wasptool eval "print(wasp.system.failures)"` before restarting or changing
+settings; a restart clears the evidence.
+
+**Emulator only:** Reducing the heap made other apps fail before Steps.
+A simulated accelerometer reset failure reproduced the missing app and
+logger, but neither experiment establishes what happened on the watch.
 
 ## What stays loaded
 
