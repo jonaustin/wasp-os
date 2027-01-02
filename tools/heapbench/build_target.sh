@@ -97,8 +97,16 @@ fi
 
 # --- assemble a self-contained source tree under build-heapbench/src --------
 mkdir -p "$SRC"
-rsync -a --delete --exclude '.git' "$REPO_ROOT/micropython/" "$SRC/micropython/"
+# The host's own build output must never ride along: a 64-bit
+# ports/unix/build-standard/ or mpy-cross/build copied in here would be
+# considered up to date by the -m32 build below (MicroPython's rules do not
+# track flag changes) and poison the link. rsync --delete does not remove
+# excluded directories already present in $SRC, so they are removed too.
+rsync -a --delete --exclude '.git' \
+    --exclude 'ports/unix/build-*' --exclude 'mpy-cross/build' \
+    "$REPO_ROOT/micropython/" "$SRC/micropython/"
 rsync -a --delete --exclude '.git' "$REPO_ROOT/wasp/" "$SRC/wasp/"
+rm -rf "$SRC/micropython/ports/unix"/build-* "$SRC/micropython/mpy-cross/build"
 rm -rf "$SRC/fixture" "$SRC/target"
 cp -R "$FIXTURE" "$SRC/fixture"
 rm -rf "$SRC/target"
@@ -199,16 +207,19 @@ PY
 CONFIG_HASH="$(cat "$SRC/.config-hash")"
 OUT="$BUILD_ROOT/out-$CONFIG_HASH"
 
+# --- toolchain image --------------------------------------------------------
+# Before the cached-build exit: a restored out-<hash> (e.g. from CI's cache)
+# skips the build below, but mpy-cross and the tests still docker run this
+# image, so it must exist on every path.
+if ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
+    echo "build_target.sh: building toolchain image $IMAGE_TAG (network on first run)..." >&2
+    docker build --platform linux/amd64 -f "$SCRIPT_DIR/Dockerfile.target" -t "$IMAGE_TAG" "$SCRIPT_DIR"
+fi
+
 # --- cached? ----------------------------------------------------------------
 if [[ -x "$OUT/micropython" && -f "$OUT/.built" ]]; then
     echo "build_target.sh: cached build for config $CONFIG_HASH ($OUT)" >&2
     exit 0
-fi
-
-# --- toolchain image --------------------------------------------------------
-if ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
-    echo "build_target.sh: building toolchain image $IMAGE_TAG (network on first run)..." >&2
-    docker build --platform linux/amd64 -f "$SCRIPT_DIR/Dockerfile.target" -t "$IMAGE_TAG" "$SCRIPT_DIR"
 fi
 
 # --- build mpy-cross + the 32-bit port with the frozen manifest -------------

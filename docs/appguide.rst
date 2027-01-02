@@ -324,7 +324,7 @@ To check if your app meets these requirements you can run the following command:
 
 .. code-block:: sh
 
-    make check
+    uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_qa.py
 
 
 Memory, storage, and module loading are described in

@@ -23,6 +23,32 @@
 
 The owning document changes in the same issue and PR as the behaviour it describes. The plan names affected documents; implementation updates the owner in the same issue and PR; handoff names updated documents or says why none changed.
 
+## Tests: related locally, full suite on GitHub
+
+While working, run only the tests related to the change. Do not run the full suite, the docs build or a firmware build on the Mac as a routine check before a pull request: GitHub runs them, and nothing merges until its checks pass. Run more locally only to investigate a failure, when the change is to that build itself, when a figure such as free flash is needed, or to make a package for the watch.
+
+One simulator test file, or one test within it:
+
+```
+uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_unit.py
+uv run make check PYTEST_RESTRICT='wasp/boards/simulator/test_unit.py::test_lighten'
+```
+
+By kind of change:
+
+| Change | Command |
+| --- | --- |
+| Simulator, OS, apps, watch faces | `uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_<area>.py`, or one test: `PYTEST_RESTRICT='wasp/boards/simulator/test_unit.py::test_lighten'` |
+| NOR-flash / flash-driver paths | `uv run make check PYTEST_RESTRICT=wasp/boards/simulator/test_nor_flash.py` (needs the unix-port build, docs/install.rst) |
+| `tools/` scripts | `uv run pytest tools/test_<name>.py` |
+| heapbench | `uv run pytest tools/test_heapbench.py` (host-side; CI builds the 32-bit target and runs the 9 integration cases) |
+| wasptool | `(cd tools/wasptool && uv run --locked pytest)` |
+| site | `node --test tools/site/tests/*.test.mjs` |
+| browser simulator | `node --test wasp/boards/browser/tests/*.test.mjs` |
+| docs, or anything the manual imports (`wasp/icons.py` — keep `wasp/boards/sphinx/icons.py` in step) | `uv run --group docs make docs` |
+
+The commands that run everything locally (`uv run make check`, `uv run --group docs make docs`, a firmware build) stay documented in docs/install.rst for the exception cases above.
+
 ## Detailed guides
 
 - [Contributor workflow and style](docs/contributing.rst)
