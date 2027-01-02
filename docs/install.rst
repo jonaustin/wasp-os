@@ -782,11 +782,13 @@ serve that directory, for example with ``python3 -m http.server -d
 build-browser``, and open it. The watch's display, touch panel and motor use
 the real drivers there, and since it is MicroPython rather than CPython it
 behaves more like the watch, but viper and native code run as bytecode.
-The page's controls keep the display on (the watch blanks it after 15
-seconds otherwise), take steps, set the battery voltage and the charger,
-and hang the system manager in Python code, which the watchdog interrupts
-with the crash screen, or in C, after which it restarts the watch and the
-About app shows the hang, as on the PineTime. What the watch keeps in
+The page's controls keep the display on (without them, the watch blanks it
+after 15 seconds when it is not charging), take steps, set the battery
+voltage and the charger, and hang the system manager in Python code, which
+the watchdog interrupts with the crash screen, or in C, after which it
+restarts the watch and the About app shows the hang, as on the PineTime.
+A lit screen uses some of the charging power, so charging takes longer.
+What the watch keeps in
 ``/flash``, such as its settings, is kept in the browser's storage until
 it is wiped from the page.
 

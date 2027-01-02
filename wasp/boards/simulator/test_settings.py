@@ -52,6 +52,10 @@ WIDGETS = (wasp.widgets.Slider, wasp.widgets.Spinner,
 @pytest.fixture
 def boot(monkeypatch, tmp_path):
     """A booted watch on fake hardware, restored afterwards."""
+    # Keep the simulator's stateful voltage model from changing power during
+    # these tests' raw clock advances.
+    monkeypatch.setattr(wasp.watch.battery, 'power', lambda: False)
+    monkeypatch.setattr(wasp.watch.battery, 'charging', lambda: False)
     with start_watch(monkeypatch, tmp_path) as system:
         yield system
 
