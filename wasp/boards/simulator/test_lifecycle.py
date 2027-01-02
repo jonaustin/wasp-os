@@ -138,9 +138,6 @@ def start_watch(monkeypatch, tmp_path, autoload_list=None, settings=None):
     # register()'s upload fallback imports the stripped module name
     monkeypatch.syspath_prepend(str(uploads))
 
-    # Each read advances the simulator's charging cycle. A previous test
-    # must not put this watch on the charger and prevent it sleeping.
-    monkeypatch.setattr(wasp.watch, 'battery', wasp.watch.Battery())
     monkeypatch.setattr(wasp.watch, 'rtc', FakeRTC(EPOCH))
     monkeypatch.setattr(wasp.watch, 'accel', FakeAccelerometer())
 
@@ -194,6 +191,11 @@ def _package_attrs(saved_modules):
 @pytest.fixture
 def boot(monkeypatch, tmp_path):
     """A booted watch on fake hardware, restored afterwards."""
+    # Each battery read advances the simulator's charging cycle, so an
+    # earlier test can leave this watch on the charger and keep it awake.
+    # Pin it before the manager reads it.
+    monkeypatch.setattr(wasp.watch.battery, 'power', lambda: False)
+    monkeypatch.setattr(wasp.watch.battery, 'charging', lambda: False)
     with start_watch(monkeypatch, tmp_path) as system:
         yield system
 
