@@ -43,7 +43,7 @@ The whole watch:
 |------------------------------|---------------------------|-----------------------------|
 | Enabling another application | Uses RAM all the time     | Costs a name and an icon    |
 | Extra uploaded applications  | About 5                   | Tens; the target is 50 enabled |
-| Adding an ordinary application | Often worth a flash     | Upload it                   |
+| Adding an ordinary application | Often worth a flash     | Upload it, loaded on demand  |
 | Closing an application       | Its place is lost on restart | Its place can be saved   |
 
 In these two examples, Snake's "before" RAM comes from the emulator. The
@@ -129,6 +129,9 @@ unless it opts in, so nothing changes for an application nobody has checked.
 ## How it works
 
 - **Opening:** close the old application, clean up RAM, load the new one.
+- **Opting in:** the application declares `ON_DEMAND = True`, built in or
+  uploaded. Nothing is inferred from a file name, so an
+  application nobody has checked stays loaded.
 - **Closing:** let the application tidy up, save its state if it changed, then
   release everything it used.
 - **Saving:** wasp-os owns the files. An application only says what to save and

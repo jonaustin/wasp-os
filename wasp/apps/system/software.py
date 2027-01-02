@@ -68,7 +68,7 @@ class SoftwareApp():
             label = label.replace(' ', '')
             for app in wasp.system.launcher_ring:
                 if (getattr(app, 'CLASS', None)
-                        or type(app).__name__).startswith(label):
+                        or type(app).__name__) == label + 'App':
                     ticks[i] = True
                     break
 
@@ -145,7 +145,7 @@ class SoftwareApp():
                 else:
                     for app in wasp.system.launcher_ring:
                         if (getattr(app, 'CLASS', None)
-                                or type(app).__name__).startswith(label):
+                                or type(app).__name__) == label + 'App':
                             wasp.system.launcher_ring.remove(app)
                             break
                 self.ticks[self.page * 5 + row] = checkbox.state

@@ -137,6 +137,117 @@ class OnDemandEntry():
         self.NAME = name
         self.ICON = icon
 
+    def load(self):
+        return _load_app(self.MODULE)
+
+
+class _UploadEntry(OnDemandEntry):
+    def load(self):
+        # An old tool may have replaced this file since registration. Never
+        # give an untagged replacement the previous app's unload contract.
+        gc.collect()
+        current = _upload_entry(self.MODULE)
+        if (not current or current.NAME != self.NAME or
+                current.ICON is not self.ICON or current.file != self.file):
+            raise ImportError(self.MODULE)
+        stem = self.file[5:self.file.rindex('.')]
+        current = None
+        gc.collect()
+        # /flash/apps is on sys.path. Import only once, not first as a
+        # package and again if the app itself raises ImportError.
+        # A root file/package would shadow apps/ on the watch. Don't run
+        # it, or displace an unrelated module that already owns this name.
+        for candidate in (stem, stem + '.py', stem + '.mpy', 'apps/' + stem):
+            try:
+                os.stat(candidate)
+            except OSError as e:
+                if e.args[0] != 2:
+                    raise
+            else:
+                raise ImportError(stem)
+        cached = sys.modules.get(stem)
+        if cached is not None:
+            self._check_origin(cached)
+            # Its owner can keep using the old copy across an update.
+            del sys.modules[stem]
+        try:
+            module = __import__(stem)
+            self._check_origin(module)
+            return getattr(module, self.CLASS)()
+        finally:
+            if cached is not None:
+                sys.modules[stem] = cached
+            elif stem in sys.modules:
+                del sys.modules[stem]
+
+    def _check_origin(self, module):
+        origin = getattr(module, '__file__', '')
+        if origin != self.file and not origin.endswith('/' + self.file):
+            raise ImportError(self.file)
+
+
+def _upload_entry(path):
+    """Read only the winning file's final wasptool record, never its code."""
+    if not path.startswith('apps.') or path.count('.') != 2:
+        return
+    _, stem, cls = path.split('.')
+    if (not stem or stem[0].isdigit() or cls in (
+            'AlarmApp', 'TimerApp', 'PomodoroApp', 'StopwatchApp',
+            'HeartApp', 'StepCounterApp')):
+        return
+    for c in stem:
+        if c != '_' and not c.isalpha() and not c.isdigit():
+            return
+    for ext in ('py', 'mpy'):
+        file = 'apps/' + stem + '.' + ext
+        try:
+            f = open(file, 'rb')
+        except OSError as e:
+            if e.args[0] == 2:
+                continue
+            raise
+        with f:
+            size = f.seek(0, 2)
+            start = max(0, size - 128)
+            f.seek(start)
+            tail = f.read(128)
+        return _parse_upload(path, stem, cls, file, ext, start, tail)
+
+
+def _parse_upload(path, stem, cls, file, ext, start, tail):
+    i = tail.rfind(b'\n#wasp1|')
+    if i < 0 or not tail.endswith(b'\n') or start + i == 0:
+        return
+    record = tail[i + 8:-1]
+    for c in record:
+        if c < 32 or c > 126:
+            return
+    fields = record.decode().split('|')
+    if len(fields) != 5:
+        return
+    length, kind, target, name, icon = fields
+    # Only image data the launcher can blit, so not icons.__name__
+    shared = getattr(icons, icon, None)
+    if (length != str(start + i) or kind != ext or target != path or
+            not 0 < len(name) <= 12 or name[0] == ' ' or
+            not isinstance(shared, bytes)):
+        return
+    for c in name:
+        if c != ' ' and not c.isalpha() and not c.isdigit():
+            return
+    expected = ''
+    for word in stem.split('_'):
+        expected += word[:1].upper() + word[1:]
+    if cls == expected + 'App':
+        # A wider label would give draw.string negative padding.
+        import fonts
+        while fonts.width(fonts.sans24, name) > 120:
+            name = name[:-1]
+        entry = _UploadEntry(path, cls, name, shared)
+        entry.file = file
+        return entry
+
+
 def _load_app(app, release_on_error=True):
     """Import and construct an application, then release its module cache.
 
@@ -410,7 +521,7 @@ class Manager():
         that is switched off later gives back its module as well as its
         instance.
 
-        A path listed in ``appregistry.on_demand_list``, unless requested
+        A registered on-demand path or a tagged upload, unless requested
         as a quick-ring application or watch face, goes into the ring as
         an :py:class:`OnDemandEntry` instead of being imported: its
         module and class are loaded only when the entry is opened.
@@ -533,6 +644,11 @@ class Manager():
                     if getattr(app, 'MODULE', None) in gone:
                         gone.remove(app.MODULE)
                 for name in gone:
+                    # An upload may be temporarily missing or have failed
+                    # to register. Its saved selection still owns the state.
+                    if (name in apps and name.startswith('apps.')
+                            and name.count('.') == 2):
+                        continue
                     _drop_state(name)
             except (OSError, MemoryError):
                 pass
@@ -540,28 +656,25 @@ class Manager():
     def _register_on_demand(self, path):
         """Add a ring entry for an on-demand application, if path is one.
 
-        Returns whether ``path`` names an application in
-        ``appregistry.on_demand_list``: true means the ring now holds the
-        application and no module needs importing. One ring member per
-        application: an entry or a loaded instance of the same class
-        already in the ring suppresses a second one. Anything else, which
-        includes every application that has not opted in and every upload,
-        returns false so the caller loads the application as before.
+        Prefer the frozen registry. Only an explicit upload record can
+        opt in another path. False means load eagerly as before.
         """
         for module, cls, name, icon in appregistry.on_demand_list:
-            if module != path:
-                continue
-            for app in self.launcher_ring:
-                if (getattr(app, 'CLASS', None)
-                        or type(app).__name__) == cls:
-                    return True
-            # The registry holds the icon as a frozen string; the launcher
-            # blits the frozen object, so resolve it now.
-            self.launcher_ring.append(
-                OnDemandEntry(module, cls, name, getattr(icons, icon[6:])))
-            self.launcher_ring.sort(key=_key_app)
-            return True
-        return False
+            if module == path:
+                entry = OnDemandEntry(module, cls, name,
+                                      getattr(icons, icon[6:]))
+                break
+        else:
+            entry = _upload_entry(path)
+            if not entry:
+                return False
+        for app in self.launcher_ring:
+            if (getattr(app, 'CLASS', None)
+                    or type(app).__name__) == entry.CLASS:
+                return True
+        self.launcher_ring.append(entry)
+        self.launcher_ring.sort(key=_key_app)
+        return True
 
     def unregister(self, cls):
         """Remove the application of this class from the launcher ring.
@@ -719,10 +832,10 @@ class Manager():
 
         if isinstance(app, OnDemandEntry):
             try:
-                instance = _load_app(app.MODULE)
+                instance = app.load()
                 if not _restore_state(instance, app.MODULE):
                     instance = None
-                    instance = _load_app(app.MODULE)
+                    instance = app.load()
             except Exception as e:
                 # It may have been built before the heap ran out
                 instance = None

@@ -120,7 +120,8 @@ records there the first error of an accelerometer that failed and then worked
 on another try. If only the step logger fails to start, Steps stays, without
 its graphs.
 
-A path listed in `appregistry.on_demand_list`, unless requested as a
+A path listed in `appregistry.on_demand_list`, or an upload whose file ends
+with a wasptool opt-in record, unless requested as a
 quick-ring application or watch face, does not take this path at all:
 `register()` puts an `OnDemandEntry` in the launcher ring without importing
 anything. The ring holds one member per application: an entry already there,
@@ -163,6 +164,34 @@ swallowed and recovery does not feed the watchdog. About, Calculator and
 Flashlight opt in: the default build creates an entry for About, and for
 Calculator and Flashlight once they are switched on.
 
+An upload opts in with the same `ON_DEMAND = True`, never by its name. The
+watch could only see that by running the module, so `wasptool app push` reads
+the source with the build's parser (`tools/configure_wasp_apps.py`); a
+precompiled `.mpy` has no source and takes `--on-demand NAME ICON` instead.
+Either way wasptool puts a last line `#wasp1|<payload length>|<py or
+mpy>|apps.<stem>.<Class>|<NAME>|<icon>` after the code, as a comment for
+source and after the `.mpy` payload, which the pinned MicroPython loader
+accepts unchanged. `register()` reads only the last 128 bytes of the winning
+file (`.py` over `.mpy`, as the importer chooses) and never runs code to
+find it. The record counts only when every field matches the requested
+path: the length is the offset of the record, the format is the file's, the
+class is the one the stem implies (`game_of_life` gives `GameOfLifeApp`),
+NAME is 1-12 letters, digits or spaces (trimmed until the launcher font
+fits its 120-pixel cell) and the icon is one that the firmware's
+`wasp/icons.py` defines, so no icon is copied to RAM. Otherwise the upload loads eagerly as before, and older
+firmware ignores the record and loads eagerly too. The entry is an
+`OnDemandEntry` whose module is the canonical `apps.<stem>.<Class>`, so
+state, Software and `wasptool` see it like a built-in's, and the Software
+app matches class names exactly rather than by prefix. Opening it checks
+the record again, so a file an older tool replaced, or one that has gone,
+is never run under the previous opt-in: the tap fails as any failed load
+does and the entry stays. The module is then imported once as a top-level
+module from `/flash/apps`; a file or package of that name in `/flash`
+would shadow it and is refused, and so is a module of that name that came
+from anywhere but the uploaded file: nothing is evicted. A copy of the same
+file that another application imported is left to its owner; only the
+entry's own import is released again at close.
+
 An on-demand application may keep its state over closing and restarts with
 `save_state()` and `restore_state()`; wasp-os owns the files. `switch()` saves
 after `background()`, or when `background()` itself switches, and restores between construction and `foreground()`.
@@ -178,6 +207,9 @@ it. A switch to `CrashApp` does not save, as the state may be what crashed.
 Files of applications that are no longer enabled, and a leftover `state/tmp`,
 are deleted at boot once the saved list of applications has been applied,
 however they were switched off; without a readable list nothing is deleted.
+The saved state of an upload that is still in the list is kept when its
+file is missing or failed to register at boot, so a re-pushed copy finds
+it again.
 
 Measured when this was added, with Calculator switched on and moved to
 on-demand loading (emulator, 32-bit MicroPython with the watch's heap):
@@ -195,6 +227,28 @@ slower. Free heap and its largest block were level over 30 rounds of changing,
 saving and closing.
 Everything else -- existing applications, watch faces, the quick ring,
 direct instances and custom `main.py` -- behaves as before.
+
+An uploaded application measured the same way (emulator, 32-bit MicroPython
+with the watch's 42.5 KB heap, the application guide's Taps example with the
+Calculator entry and the Week Clock face, 20 openings and returns over two
+boots; the new firmware costs 192 B more than the previous one with the
+same eager upload):
+
+| Metric | Eager `.mpy` | On-demand `.mpy` | On-demand `.py` |
+|--------|--------------|------------------|------------------|
+| Free after boot and settings | 14960 B | 15440 B | 15440 B |
+| Free after a return (all rounds) | 14896 B | 15376 B | 15376 B |
+| Largest block after a return | 11296 B | 11280 B | 11472 B |
+| Lowest free seen while open (display writes) | 12544 B | 11696 B | 11296 B |
+| Opening (median, first boot) | 12.6 ms | 14.0 ms | 14.7 ms |
+
+The retained saving is the application's own loaded cost less its entry:
+480 B for this small example, larger for a bigger one. Opening costs about
+1.5 ms more in the emulator (the watch's flash is slower), and a `.py` upload
+is compiled in RAM at every opening: about 0.5 ms more again and a temporary
+dip 400 B deeper, which is why `.mpy` is the default. Free heap and the
+largest block were identical over the 20 rounds and after the restart, and
+the count carried on across both. Nothing here was measured on a watch.
 
 As a guide, the table gives the heap cost of loading an application -- the
 bytes the GC heap retains across the load, with no other user application

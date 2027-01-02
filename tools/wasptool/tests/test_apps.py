@@ -487,6 +487,146 @@ def test_push_app(watch, tmp_path, capsys):
     assert [a.NAME for a in watch.system.launcher_ring] == ['Snake']
 
 
+TAPS = (b'import icons\n\nclass TapsApp():\n'
+        b'    ON_DEMAND = True\n    NAME = "Taps"\n    ICON = icons.torch\n')
+
+
+def test_a_declared_upload_is_tagged_on_old_firmware(
+        watch, tmp_path, capsys, monkeypatch):
+    # The fake watch runs the source to find the class; the record itself
+    # is read from the parsed tree, never from a running module.
+    monkeypatch.setitem(sys.modules, 'icons',
+                        types.SimpleNamespace(torch=(1,), app=(1,)))
+    src = tmp_path / 'taps.py'
+    src.write_bytes(TAPS)
+    args = ('app', 'push', str(src))
+    assert watch.run(*args, '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    assert capsys.readouterr().out == 'apps/taps.mpy is on\n'
+    assert watch.system.launcher_ring[0].NAME == 'Taps'
+    assert (tmp_path / 'apps/taps.mpy').read_bytes() == apps.tagged(
+        TAPS, 'taps', 'mpy', 'Taps', 'torch')
+    assert watch.run(*args, '--source') == 0
+    assert capsys.readouterr().out == 'apps/taps.py is on\n'
+    assert not (tmp_path / 'apps/taps.mpy').exists()
+    assert (tmp_path / 'apps/taps.py').read_bytes().endswith(
+        b'|py|apps.taps.TapsApp|Taps|torch\n')
+    # The flag is only for a .mpy, which has no source to read
+    assert watch.run(*args, '--on-demand', 'Taps', 'torch') == 1
+    assert 'ON_DEMAND = True' in capsys.readouterr().err
+    assert watch.run('app', 'off', 'taps') == 0
+    assert watch.run('app', 'on', 'taps') == 0
+    assert watch.run('app', 'rm', 'taps') == 0
+    assert not list((tmp_path / 'apps').iterdir())
+
+
+def test_the_flag_still_tags_a_precompiled_mpy(watch, tmp_path, capsys):
+    src = tmp_path / 'taps.mpy'
+    src.write_bytes(b'class TapsApp():\n    NAME = "Taps"\n')
+    assert watch.run('app', 'push', str(src), '--on-demand', 'Taps',
+                     'bomb') == 0
+    assert capsys.readouterr().out == 'apps/taps.mpy is on\n'
+    assert (tmp_path / 'apps/taps.mpy').read_bytes().endswith(
+        b'|Taps|bomb\n')
+
+
+def test_without_opt_in_the_upload_stays_resident(watch, tmp_path, capsys):
+    src = tmp_path / 'taps.py'
+    src.write_bytes(b'class TapsApp():\n    NAME = "Taps"\n'
+                    b'    ON_DEMAND = False\n')
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    assert capsys.readouterr().out == 'apps/taps.mpy is on\n'
+    assert b'#wasp1|' not in (tmp_path / 'apps/taps.mpy').read_bytes()
+
+
+@pytest.mark.parametrize('body,why', [
+    (b'class TapsApp():\n    ON_DEMAND = True\n    NAME = n + 1\n', 'NAME'),
+    (b'class TapsApp():\n    ON_DEMAND = True\n    NAME = "Taps"\n'
+     b'    ICON = myicons.app\n', 'ICON'),
+    (b'class TapsApp():\n    ON_DEMAND = True\n    NAME = "Taps"\n'
+     b'    ICON = icons.nosuch\n', 'nosuch'),
+    (b'class TapsApp():\n    ON_DEMAND = True\n    NAME = "Taps"\n'
+     b'    ICON = (1, 2)\n', 'icons.<name>'),
+    (b'class HelloApp():\n    ON_DEMAND = True\n    NAME = "Taps"\n',
+     'must be called TapsApp'),
+    (b'class TapsApp():\n    ON_DEMAND = True\n    NAME = "Taps"\n'
+     b'    ICON = icons.app\n    def x(:\n', 'invalid syntax'),
+])
+def test_a_bad_declaration_is_refused_before_uploading(watch, tmp_path, capsys,
+                                                       body, why):
+    src = tmp_path / 'taps.py'
+    src.write_bytes(body)
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 1
+    assert why in capsys.readouterr().err
+    assert not list((tmp_path / 'apps').iterdir())
+    assert not watch.sessions
+
+
+def test_a_long_name_is_refused(watch, tmp_path, capsys):
+    src = tmp_path / 'taps.py'
+    src.write_bytes(b'class TapsApp():\n    ON_DEMAND = True\n'
+                    b'    NAME = "A very long name"\n')
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 1
+    assert 'NAME' in capsys.readouterr().err
+    assert not watch.sessions
+
+
+def test_outside_the_repository_nothing_is_guessed(
+        watch, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(apps, 'REPO_ROOT', tmp_path / 'elsewhere')
+    src = tmp_path / 'taps.py'
+    src.write_bytes(TAPS)
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 1
+    assert 'repository' in capsys.readouterr().err
+    src.write_bytes(b'class TapsApp():\n    NAME = "Taps"\n')
+    assert watch.run('app', 'push', str(src),
+                     '--mpy-cross', fake_mpy_cross(tmp_path)) == 0
+    assert b'#wasp1|' not in (tmp_path / 'apps/taps.mpy').read_bytes()
+
+
+@pytest.mark.parametrize('stem,extra', [('timer', []), ('paper', ['--face']),
+                                        ('clock', []), ('heart', [])])
+def test_resident_uploads_rejected(watch, tmp_path, stem, extra):
+    src = tmp_path / (stem + '.mpy')
+    src.write_bytes(b'untouched')
+    assert watch.run('app', 'push', str(src), '--on-demand', 'Test', 'app',
+                     *extra) == 1
+    assert not list((tmp_path / 'apps').iterdir())
+    assert not watch.system._settings
+
+
+@pytest.mark.parametrize('failure', ['short', 'rename', 'collision'])
+def test_incomplete_push(watch, tmp_path, monkeypatch, failure):
+    src = tmp_path / 'taps.mpy'
+    src.write_bytes(b'new code')
+    dest = tmp_path / 'apps/taps.mpy'
+    dest.write_bytes(b'last good')
+    watch.system.save_settings(apps=['apps.taps.TapsApp'], units='metric')
+    settings = (tmp_path / 'settings.json').read_bytes()
+    unrelated = tmp_path / 'apps/.push-other'
+    unrelated.write_bytes(b'mine')
+    if failure == 'short':
+        async def short(repl, data, path, progress):
+            with open(path, 'wb') as f:
+                f.write(data[:-1])
+        monkeypatch.setattr(apps.watch, 'push', short)
+    elif failure == 'rename':
+        def fail(*args):
+            raise OSError(28, 'full')
+        monkeypatch.setattr(apps.os, 'rename', fail)
+    else:
+        monkeypatch.setattr(apps.secrets, 'token_hex', lambda n: 'other')
+    assert watch.run('app', 'push', str(src), '--on-demand', 'Taps',
+                     'app') == 1
+    assert (tmp_path / 'settings.json').read_bytes() == settings
+    assert dest.read_bytes() == b'last good'
+    assert unrelated.read_bytes() == b'mine'
+    assert set(dest.parent.iterdir()) == {unrelated, dest}
+
+
 def test_push_face(watch, tmp_path):
     src = tmp_path / 'watch_faces' / 'terminal.py'
     src.parent.mkdir()

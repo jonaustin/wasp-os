@@ -112,7 +112,7 @@ If an application does not support sleeping then it can simply not implement
 In this case the system manager will automatically return to the default
 application, typically the main clock face.
 
-An application that opts in to on-demand loading with ``ON_DEMAND = True`` is
+An application that opts in to on-demand loading is
 released when the watch sleeps whatever :py:meth:`~.TemplateApp.sleep` would
 return.  The manager switches to the default application and frees the
 application, as it does for any other switch away, so its ``sleep()`` is not
@@ -138,8 +138,8 @@ Opting in to on-demand loading
 
 An application that is only useful while it is open can opt in to
 on-demand loading, so that while it is closed the launcher holds only its
-name and icon and none of its module and objects stay in memory. It takes
-one line on the application class::
+name and icon rather than a live instance. It takes one line on the
+application class, whether the application is built in or uploaded::
 
     import icons
 
@@ -156,11 +156,13 @@ one line on the application class::
             # Optional: called exactly once when the application closes
             ...
 
-The build reads the class with a parser and never imports the module, so
+The build, and ``wasptool app push`` for an upload, read the class with a
+parser and never import the module, so
 :py:attr:`~.TemplateApp.NAME` must be a plain string constant and
 :py:attr:`~.TemplateApp.ICON` an ``icons.<name>`` reference to a shared
-icon in ``wasp/icons.py``; anything else stops the build with a one-line
-error. The application is still selected as usual in ``wasp.toml``.
+icon in ``wasp/icons.py``; anything else stops with a one-line error. The
+NAME of an upload is limited to 12 letters, digits or spaces. A built-in
+application is still selected as usual in ``wasp.toml``.
 
 What runs when: the module is not imported until the launcher entry is
 opened; opening imports and constructs the application and calls
@@ -173,22 +175,54 @@ scope, except for the state described next.
 
 An application with something worth keeping says what to save and how to put
 it back, and never opens a file for it. This one counts taps, and carries on
-where it was after closing or a restart of the watch::
+where it was after closing or a restart of the watch. Save as ``taps.py``::
 
-    class TapsApp():
+    import wasp
+    import icons
+
+    class TapsApp:
         ON_DEMAND = True
         NAME = 'Taps'
         ICON = icons.app
+        STATE_VERSION = 1
 
         def __init__(self):
-            self.taps = 0
+            self.count = 0
+
+        def foreground(self):
+            wasp.watch.drawable.fill()
+            wasp.watch.drawable.string(str(self.count), 0, 100, 240)
+            wasp.system.request_event(wasp.EventMask.TOUCH)
+
+        def touch(self, event):
+            self.count += 1
+            self.foreground()
 
         def save_state(self):
-            return self.taps
+            return self.count
 
-        def restore_state(self, state):
-            if isinstance(state, int):
-                self.taps = state
+        def restore_state(self, count):
+            if isinstance(count, int):
+                self.count = count
+
+On firmware supporting on-demand uploads, no new build is needed:
+
+.. code-block:: sh
+
+    wasptool app push taps.py
+    wasptool app list
+
+Tap Taps, tap twice, return home, then reopen. Expect 2, including after
+closing and restarting. Take out ``ON_DEMAND = True`` and push again to keep
+the application loaded instead. Run wasptool from a wasp-os checkout: it
+uses the build's parser, and refuses a file that mentions ``ON_DEMAND``
+without it. Plain ``wasptool push`` copies a file without opting it in.
+Prefer the default compiled ``.mpy``: ``--source`` stores ``.py``, which
+compiles in RAM on every opening. Older firmware loads the application
+eagerly and won't call these hooks.
+
+A ``.mpy`` compiled beforehand has no source to read, so name its label and
+icon when pushing it: ``wasptool app push taps.mpy --on-demand Taps app``.
 
 * ``save_state()`` is called when the application closes, after
   :py:meth:`~.TemplateApp.background` (or during it, if ``background()``
@@ -213,7 +247,8 @@ memory, and these methods are not called.
 Applications that must act while closed, or are always a swipe away,
 stay loaded and must not opt in: Alarm, Timer, Pomodoro, Stopwatch, Heart,
 the step counter, watch faces and quick-ring applications. The build
-rejects an opted-in quick-ring application or watch face.
+rejects an opted-in quick-ring application or watch face, and ``wasptool
+app push`` an opted-in watch face or one of the applications named here.
 
 API primer
 ----------
