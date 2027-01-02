@@ -360,16 +360,21 @@ def run_restored(tracer, form, attempts):
     system = _boot(tracer, form)
     for idx in range(len(system.launcher_ring)):
         inst = system.launcher_ring[idx]
-        cls = type(inst)
+        # An app that loads on demand is an entry that names its class
+        name = inst.NAME
+        cls = getattr(inst, 'CLASS', None) or type(inst).__name__
+        spec = getattr(inst, 'MODULE', None)
+        spec = (spec[:spec.rindex('.')] if spec
+                else type(inst).__module__)
         for attempt in attempts:
             rec = None
             try:
-                _launch(tracer, system, inst, cls.NAME, form, cls.__name__,
-                        cls.__module__, None, attempt)
+                _launch(tracer, system, inst, name, form, cls, spec, None,
+                        attempt)
             except Exception as exc:  # noqa: BLE001 - recorded as a row
-                rec = {'stage': 'app:{}:{}'.format(cls.NAME, attempt),
-                       'status': 'failed', 'app': cls.NAME, 'form': form,
-                       'kind': cls.__name__, 'spec': cls.__module__,
+                rec = {'stage': 'app:{}:{}'.format(name, attempt),
+                       'status': 'failed', 'app': name, 'form': form,
+                       'kind': cls, 'spec': spec,
                        'exception': type(exc).__name__, 'attempt': attempt,
                        't_ms': 0}
             if rec:

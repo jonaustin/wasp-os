@@ -957,6 +957,19 @@ def test_failed_return_home_after_a_restart(monkeypatch, fail_return, ok):
     assert sum(r['status'] == 'failed' for r in recs) == (len(ok) < 2)
 
 
+def test_an_on_demand_entry_is_launched_after_a_restart(monkeypatch):
+    """An entry names its class and module itself; its type does not."""
+    host = _WorkloadHost(monkeypatch, [])
+    host.register('apps.user.a.AApp')
+    entry = host.launcher_ring[0]
+    entry.NAME, entry.CLASS, entry.MODULE = 'B', 'BApp', 'apps.user.b.BApp'
+    host.lib.run_restored(host.tracer, 'frozen', ('restored', 'relaunched'))
+    recs = profiler.parse_trace(host.out.getvalue())
+    assert [(r['app'], r['kind'], r['spec'], r['status'])
+            for r in recs if r.get('attempt')] == [
+        ('B', 'BApp', 'apps.user.b', 'ok')] * 2
+
+
 def test_workload_drops_a_face_that_an_app_replaces(monkeypatch, tmp_path):
     host = _WorkloadHost(monkeypatch, ['faces', 'b'])
     recs = host.capacity(tmp_path)

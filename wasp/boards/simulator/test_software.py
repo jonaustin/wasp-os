@@ -154,10 +154,10 @@ def test_an_uploaded_app_that_is_now_built_in(tmp_path, monkeypatch):
     system = wasp.Manager()
     system.register_defaults()
     system._load_settings()
-    classes = [type(a) for a in system.launcher_ring]
-    modules = {c.__name__: c.__module__ for c in classes}
-    assert modules['CalculatorApp'] == 'apps.user.calculator'
-    assert 'TimerApp' not in modules
+    # Calculator loads on demand, so the ring holds its entry
+    entries = [a.MODULE for a in system.launcher_ring if hasattr(a, 'MODULE')]
+    assert 'apps.user.calculator.CalculatorApp' in entries
+    assert 'TimerApp' not in [type(a).__name__ for a in system.launcher_ring]
 
 
 def test_the_list_is_sorted(flash, monkeypatch):

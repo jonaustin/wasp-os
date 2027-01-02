@@ -22,6 +22,7 @@ micropython.kbd_intr(-1)
 import gc
 import json
 import machine
+import os
 import steplogger
 import sys
 import time
@@ -29,6 +30,8 @@ import watch
 import widgets
 import appregistry
 import icons
+
+from micropython import const
 
 from apps.system.launcher import LauncherApp
 from apps.system.pager import PagerApp, CrashApp, NotificationApp
@@ -182,6 +185,76 @@ def _load_app(app, release_on_error=True):
                 if parent in sys.modules and hasattr(sys.modules[parent], leaf):
                     delattr(sys.modules[parent], leaf)
     return app
+
+# The longest saved state of an on-demand application, as JSON
+_STATE_MAX = const(1024)
+
+def _drop_state(path):
+    """Delete an application's saved state, if there is any."""
+    try:
+        os.remove('state/' + path)
+    except OSError:
+        pass
+
+def _read_state(path):
+    """An application's saved state as text, empty if it cannot be read."""
+    try:
+        with open('state/' + path) as f:
+            return f.read(_STATE_MAX + 1)
+    except (OSError, ValueError):
+        return ''
+
+def _restore_state(app, path):
+    """Give a new on-demand application the state it was closed with.
+
+    A file that is missing, damaged or from another STATE_VERSION is
+    ignored. Returns False if the application choked on its state: that is
+    deleted, and the instance, which may have taken half of it, is no good.
+    Running out of memory says nothing about the state, so that is raised.
+    """
+    if not hasattr(app, 'restore_state'):
+        return True
+    try:
+        version, state = json.loads(_read_state(path))
+    except (ValueError, TypeError):
+        return True
+    try:
+        if version == getattr(app, 'STATE_VERSION', 1):
+            app.restore_state(state)
+    except Exception as e:
+        if isinstance(e, MemoryError) or _is_hang(e):
+            raise
+        _drop_state(path)
+        return False
+    return True
+
+def _save_state(app, path):
+    """Keep the state of an on-demand application that is closing.
+
+    Written to a temporary file first, so that an interruption leaves the
+    last good copy, and only if it changed. A failure is recorded, and must
+    not stop the application closing.
+    """
+    if not hasattr(app, 'save_state'):
+        return
+    try:
+        text = json.dumps([getattr(app, 'STATE_VERSION', 1),
+                           app.save_state()])
+        if len(text) > _STATE_MAX:
+            raise ValueError('state too big')
+        if _read_state(path) == text:
+            return
+        try:
+            os.mkdir('state')
+        except OSError:
+            pass
+        with open('state/tmp', 'w') as f:
+            f.write(text)
+        os.rename('state/tmp', 'state/' + path)
+    except Exception as e:
+        if _is_hang(e):
+            raise
+        system.note_failure(path, e)
 
 class Manager():
     """Wasp-os system manager
@@ -448,6 +521,19 @@ class Manager():
                             self.launcher_ring.remove(app)
                             break
 
+            # Delete the saved states of applications that are gone, now
+            # that the enabled ones are known, and what an interrupted save
+            # left
+            try:
+                gone = os.listdir('state')
+                for app in self.launcher_ring:
+                    if getattr(app, 'MODULE', None) in gone:
+                        gone.remove(app.MODULE)
+                for name in gone:
+                    _drop_state(name)
+            except (OSError, MemoryError):
+                pass
+
     def _register_on_demand(self, path):
         """Add a ring entry for an on-demand application, if path is one.
 
@@ -535,11 +621,12 @@ class Manager():
     def _recover_on_demand(self):
         """Return to the watch face after an on-demand open failed.
 
-        The failed application has already been released and collected.  The
-        watch face is foregrounded again, then a short message is drawn over
-        it with the pager's existing text rendering.  If that message cannot
-        be shown, the watch vibrates instead.  The display is unmuted on
-        every path, and the watchdog is not fed here.
+        The caller has dropped its own references to the failed application;
+        the manager's are dropped here, and the heap collected.  The watch
+        face is foregrounded again, then a short message is drawn over it
+        with the pager's existing text rendering.  If that message cannot be
+        shown, the watch vibrates instead.  The display is unmuted on every
+        path, and the watchdog is not fed here.
         """
         self._clear_on_demand()
         gc.collect()
@@ -583,29 +670,20 @@ class Manager():
                     old.background()
                 except BaseException as e:
                     self._leaving = None
-                    if isinstance(e, Exception) and not _is_hang(e):
-                        if isinstance(app, OnDemandEntry):
-                            # Release the old application before recovering;
-                            # the new entry is not loaded.
-                            self._clear_on_demand()
-                            old = None
-                            old_entry = None
-                            gc.collect()
-                            self._recover_on_demand()
-                            return
-                        # Clear out the old app to ensure we don't recurse when
-                        # we switch to to the CrashApp. It's a bit freaky but
-                        # True has an empty directory and is is better than
-                        # None because it won't re-run the system start up
-                        # code (else clause).
-                        self.app = True
-                        self._entry = None
+                    if (isinstance(app, OnDemandEntry)
+                            and isinstance(e, Exception) and not _is_hang(e)):
+                        # Release the old application before recovering;
+                        # the new entry is not loaded.
                         old = None
                         old_entry = None
-                        raise
-                    # KeyboardInterrupt and the watchdog's Hang are not
-                    # recovered.  Clear the old references so the crash switch
-                    # cannot re-enter background(), then propagate.
+                        self._recover_on_demand()
+                        return
+                    # Not recovered here, and KeyboardInterrupt and the
+                    # watchdog's Hang nowhere.  Clear out the old app to
+                    # ensure we don't recurse when we switch to the CrashApp.
+                    # It's a bit freaky but True has an empty directory and
+                    # is better than None because it won't re-run the system
+                    # start up code.
                     self.app = True
                     self._entry = None
                     old = None
@@ -616,7 +694,13 @@ class Manager():
                     # A nested switch from inside background() completed a
                     # full switch and released this app; leave its target.
                     return
-            # wasp-os-yvm.12: save the old app's state here.
+            # A crash may come from the state itself: keep the last good one
+            if old_entry is not None and not isinstance(app, CrashApp):
+                # As above: after a Hang in here the crash switch must not
+                # come back to this application
+                self.app = True
+                self._entry = None
+                _save_state(old, old_entry.MODULE)
 
         # Clear out any configuration from the old application
         self.event_mask = 0
@@ -633,7 +717,12 @@ class Manager():
         if isinstance(app, OnDemandEntry):
             try:
                 instance = _load_app(app.MODULE)
+                if not _restore_state(instance, app.MODULE):
+                    instance = None
+                    instance = _load_app(app.MODULE)
             except Exception as e:
+                # It may have been built before the heap ran out
+                instance = None
                 if _is_hang(e):
                     gc.collect()
                     raise
@@ -643,7 +732,6 @@ class Manager():
                 if self.app is not None:
                     gc.collect()
                     return
-                gc.collect()
                 self._recover_on_demand()
                 return
             # wasp-os-yvm.18: a switch completed during the load won; release
@@ -662,7 +750,6 @@ class Manager():
         if isinstance(app, OnDemandEntry):
             watch.display.mute(True)
             watch.drawable.reset()
-            # wasp-os-yvm.12: restore the app's state here.
             try:
                 self.app.foreground()
             except BaseException as e:
@@ -671,20 +758,18 @@ class Manager():
                     # give background() one chance to undo what it can.  An
                     # ordinary background() failure still releases the failed
                     # app.  Hang and KeyboardInterrupt propagate.
+                    # Its saved state may be why: start afresh next time.
+                    if not isinstance(e, MemoryError):
+                        _drop_state(app.MODULE)
                     try:
                         if 'background' in dir(self.app):
                             self.app.background()
                     except BaseException as be:
-                        self._clear_on_demand()
-                        instance = None
-                        if isinstance(be, Exception) and not _is_hang(be):
-                            pass
-                        else:
+                        if not isinstance(be, Exception) or _is_hang(be):
+                            self._clear_on_demand()
+                            instance = None
                             raise
-                    else:
-                        self._clear_on_demand()
-                        instance = None
-                    gc.collect()
+                    instance = None
                     self._recover_on_demand()
                     return
                 self._clear_on_demand()
@@ -695,7 +780,6 @@ class Manager():
         else:
             watch.display.mute(True)
             watch.drawable.reset()
-            # wasp-os-yvm.12: restore the app's state here.
             self.app.foreground()
             watch.display.mute(False)
 
