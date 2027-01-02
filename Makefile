@@ -110,19 +110,27 @@ micropython: check-submodules build-$(BOARD_SAFE) wasp/boards/manifest_user_apps
 	$(PYTHON) tools/tagpkg.py $(BOARD) $(VERSION) build-$(BOARD)/wasp-os-$(PKG).zip
 
 # The apps and watch faces wasp.toml selects. They are copied into
-# wasp/apps/user to be frozen, so an edited one must be copied again.
-USER_APP_SOURCES = $(shell sed -n "s/^file *= *['\"]\([^'\"]*\)['\"].*/\1/p" wasp.toml)
+# wasp/apps/user to be frozen, so an edited one must be copied again. The tests
+# use a CONFIG of their own.
+CONFIG = wasp.toml
+USER_APP_SOURCES = $(shell sed -n "s/^file *= *['\"]\([^'\"]*\)['\"].*/\1/p" $(CONFIG))
 # The system apps the on-demand scan also reads (a fixed list in
 # tools/configure_wasp_apps.py); step_counter.py is quick ring only.
 SYSTEM_APP_SOURCES = wasp/apps/system/about.py wasp/apps/system/settings.py wasp/apps/system/software.py
 
-wasp/boards/manifest_user_apps.py: wasp.toml $(USER_APP_SOURCES) $(SYSTEM_APP_SOURCES)
+# Which CONFIG the generated files are for, rewritten only when it changes, so
+# that a build never uses what the tests selected, nor the other way round
+wasp/boards/.config: FORCE
+	@echo '$(CONFIG)' > $@.tmp
+	@if cmp -s $@.tmp $@; then $(RM) $@.tmp; else mv $@.tmp $@; fi
+
+wasp/boards/manifest_user_apps.py: wasp/boards/.config $(CONFIG) $(USER_APP_SOURCES) $(SYSTEM_APP_SOURCES)
 	$(RM) -r \
 		wasp/apps/user \
 		wasp/boards/manifest_user_apps.py \
 		wasp/appregistry.py
 	mkdir -p wasp/apps/user
-	$(PYTHON) tools/configure_wasp_apps.py wasp.toml
+	$(PYTHON) tools/configure_wasp_apps.py $(CONFIG)
 
 # The version the watch reports (see the About app). Rewritten only when it
 # changes, so the simulator and the docs don't see a new file every time.
@@ -179,12 +187,16 @@ ifeq ("$(origin K)", "command line")
   PYTEST_RESTRICT = -k '$(K)'
 endif
 
-check: wasp/boards/manifest_user_apps.py wasp/version.py
+TEST_CONFIG = wasp/boards/simulator/wasp.toml
+test-apps:
+	$(MAKE) CONFIG=$(TEST_CONFIG) wasp/boards/manifest_user_apps.py
+
+check: test-apps wasp/version.py
 	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:wasp/boards/simulator:wasp:wasp/apps/system \
 	$(PYTEST) -v -W ignore $(PYTEST_RESTRICT) wasp/boards/simulator
 
 
-.PHONY: bootloader reloader docs micropython check-submodules browser
+.PHONY: check test-apps bootloader reloader docs micropython check-submodules browser
 
 dist: DIST=../wasp-os-$(VERSION)
 dist: pinetime p8
